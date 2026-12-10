@@ -69,8 +69,10 @@ fun AutofillSaveScreen(
     onCancel: () -> Unit
 ) {
     var selectedId by rememberSaveable { mutableIntStateOf(initialUpdate?.id ?: NEW_LOGIN) }
-    var title by rememberSaveable { mutableStateOf(defaultTitle) }
-    var editedUsername by rememberSaveable { mutableStateOf(username) }
+    // Held in memory by the activity (see AutofillScreenDraft), not in the saved instance state.
+    val draft: com.example.ui.AutofillScreenDraft = androidx.lifecycle.viewmodel.compose.viewModel(key = "autofill-save")
+    val title = draft.title ?: defaultTitle
+    val editedUsername = draft.username ?: username
     var showPassword by rememberSaveable { mutableStateOf(false) }
     val updating = candidates.firstOrNull { it.id == selectedId }
 
@@ -129,7 +131,7 @@ fun AutofillSaveScreen(
             if (updating == null) {
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = { draft.title = it },
                     label = { Text(stringResource(R.string.common_title)) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -137,7 +139,7 @@ fun AutofillSaveScreen(
                 )
                 OutlinedTextField(
                     value = editedUsername,
-                    onValueChange = { editedUsername = it },
+                    onValueChange = { draft.username = it },
                     label = { Text(stringResource(R.string.common_username)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),

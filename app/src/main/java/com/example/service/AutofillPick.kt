@@ -224,12 +224,27 @@ object AutofillPick {
      * can't turn it into pick mode. [manualRequest]: the user asked for autofill by hand, so the response built after
      * unlocking offers "Search VaultPass…" on the focused field when no login field is found.
      */
-    fun createUnlockIntent(context: Context, manualRequest: Boolean = false): Intent =
+    fun createUnlockIntent(context: Context, manualRequest: Boolean = false, requestingPackage: String? = null): Intent =
         Intent(context, com.example.ui.AutofillAuthActivity::class.java).apply {
             data = Uri.Builder().scheme(UNLOCK_SCHEME)
                 .opaquePart(if (manualRequest) UNLOCK_MANUAL else UNLOCK_RESPONSE)
+                .fragment(requestingPackage?.takeIf { it.isNotBlank() })
                 .build()
         }
+
+    /**
+     * Whether the unlock [intent] may answer a form that says it belongs to [structurePackage]. The form description
+     * arrives through the fill-in extras, which the app showing the form sends itself: an app could send one that
+     * names a browser and another site. So the service writes the app it really got the request from into the
+     * intent's data URI ([createUnlockIntent]'s requestingPackage, which a fill-in can't change), and only a form
+     * from that app is answered. An intent without it (none are made any more) is refused.
+     */
+    fun unlockAllowedFor(intent: Intent?, structurePackage: String?): Boolean {
+        val uri = intent?.data ?: return false
+        if (uri.scheme != UNLOCK_SCHEME) return false
+        val bound = uri.fragment?.takeIf { it.isNotBlank() } ?: return false
+        return bound == structurePackage
+    }
 
     /** Whether [intent] is the unlock intent of a manual (long-press → Autofill) request. */
     fun isManualUnlock(intent: Intent?): Boolean {

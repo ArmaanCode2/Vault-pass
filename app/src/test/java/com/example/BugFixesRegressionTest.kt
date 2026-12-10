@@ -66,7 +66,8 @@ class BugFixesRegressionTest {
         assertFalse("Vault should be locked initially", viewModel.isUnlocked.value)
 
         val testDek = ByteArray(32) { 0x2A }
-        val unlocked = viewModel.unlockWithBiometrics(testDek)
+        // A copy: the view model wipes the array it is given once the vault holds the key.
+        val unlocked = viewModel.unlockWithBiometrics(testDek.clone())
 
         assertTrue(unlocked)
         assertTrue(viewModel.isUnlocked.value)

@@ -134,11 +134,17 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
         }
     }
 
-    fun processDecodedImport(jsonString: String) {
+    // Parsed off the main thread: a large export took long enough to freeze the screen.
+    suspend fun processDecodedImport(jsonString: String) {
         try {
-            val (validEntries, localInvalidCount) = viewModel.decodeImportPayload(jsonString)
+            val (validEntries, localInvalidCount) = withContext(Dispatchers.Default) { viewModel.decodeImportPayload(jsonString) }
             previewEntries = validEntries
             invalidCount = localInvalidCount
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: OutOfMemoryError) {
+            // A backup within the size limit can still unpack to more than the phone can parse at once.
+            Toast.makeText(context, R.string.import_file_too_large, Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Toast.makeText(context, "Import parsing failed: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -204,30 +210,28 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
         uri?.let {
             scope.launch {
                 try {
-                    val fileContent = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
-                            reader.readText()
-                        } ?: ""
+                    // Read up to a limit and sorted out before anything is asked: a file that is no export
+                    // (empty, a photo) used to get a backup-password prompt, and a huge one ran out of memory.
+                    val importFile = withContext(Dispatchers.IO) {
+                        // A file that can't be opened is reported as such (below), not as too large.
+                        val stream = context.contentResolver.openInputStream(it) ?: throw java.io.IOException("the file could not be opened")
+                        val text = stream.use { input -> com.example.domain.exportimport.ImportFile.readText(input) }
+                        text?.let { content -> com.example.domain.exportimport.ImportFile.classify(content) }
                     }
-                    
-                    try {
-                        // Test if it's plaintext JSON or TXT (a UTF-8 BOM in front is allowed)
-                        if (viewModel.isPlaintextImport(fileContent)) {
-                            processDecodedImport(fileContent)
-                        } else {
-                            throw Exception("Not plaintext")
-                        }
-                    } catch (e: Exception) {
-                        // Probably encrypted Base64
-                        try {
-                            val bytes = android.util.Base64.decode(fileContent, android.util.Base64.NO_WRAP)
-                            pendingImportBytes = bytes
+                    when (importFile) {
+                        null -> Toast.makeText(context, R.string.import_file_too_large, Toast.LENGTH_LONG).show()
+                        is com.example.domain.exportimport.ImportFile.Plain -> processDecodedImport(importFile.text)
+                        is com.example.domain.exportimport.ImportFile.Encrypted -> {
+                            pendingImportBytes = importFile.bytes
                             showImportPasswordDialog = true
-                        } catch (e2: Exception) {
-                            Toast.makeText(context, "Invalid backup file format", Toast.LENGTH_SHORT).show()
                         }
+                        com.example.domain.exportimport.ImportFile.Unrecognized ->
+                            Toast.makeText(context, "Invalid backup file format", Toast.LENGTH_SHORT).show()
                     }
-                    
+                } catch (e: OutOfMemoryError) {
+                    Toast.makeText(context, R.string.import_file_too_large, Toast.LENGTH_LONG).show()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Exception during import parsing", e)
                     Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -481,7 +485,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { navController.popBackStack(); Unit }) {
+                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(modifier = Modifier.width(8.dp))

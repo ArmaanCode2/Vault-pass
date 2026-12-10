@@ -14,6 +14,7 @@ import com.vaultpass.synccore.SyncCrypto
 import com.vaultpass.synccore.SyncError
 import com.vaultpass.synccore.SyncProtocolException
 import com.vaultpass.synccore.SyncTimeouts
+import com.vaultpass.synccore.WireV2
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,12 +32,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.PushbackInputStream
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URLDecoder
+import java.nio.ByteBuffer
 
 /** Contents of a desktop's pairing QR code (sync protocol v2). */
 class QrPairingData(
@@ -75,6 +78,12 @@ class LanSocketTransport(
         const val KEEP_ALIVE_MS = 30_000L
 
         private const val CONNECT_TIMEOUT_MS = 3000
+
+        /** Magic, version, type and the int32 length that start every frame. */
+        private const val FRAME_HEADER_BYTES = 7
+
+        /** HELLO and REPLY are limited to 4,096 bytes (docs/SYNC_PROTOCOL.md, section 5). */
+        private const val MAX_HELLO_BYTES = 4096
 
         private val json = Json {
             ignoreUnknownKeys = true
@@ -298,9 +307,26 @@ class LanSocketTransport(
             handshakeSocket = socket
         }
 
+        // One deadline for the whole handshake, not only per read: a device sending a byte now and
+        // then must not hold the single connection slot.
+        val handshakeDeadline = scope.launch(Dispatchers.IO) {
+            delay(firstFrameTimeoutMs.toLong())
+            // Freed before closing, so the next device is served as soon as this one sees the close.
+            val expired = synchronized(connectionLock) {
+                if (handshakeSocket === socket) {
+                    handshakeSocket = null
+                    true
+                } else {
+                    false
+                }
+            }
+            if (expired) closeQuietly(socket)
+        }
         val accepted = try {
             val syncCandidates = loadSyncCandidates()
-            SecureChannel.accept(DataInputStream(socket.getInputStream()), DataOutputStream(socket.getOutputStream())) { mode ->
+            val input = PushbackInputStream(socket.getInputStream(), FRAME_HEADER_BYTES)
+            requireHelloWithinLimit(input)
+            SecureChannel.accept(DataInputStream(input), DataOutputStream(socket.getOutputStream())) { mode ->
                 // The phone never answers pairing handshakes: pairing starts here, by scanning.
                 if (mode == HandshakeMode.SYNC) syncCandidates else emptyList()
             }
@@ -311,6 +337,8 @@ class LanSocketTransport(
         } catch (e: Exception) {
             // Harmless: no session exists before the handshake, and a stranger gets no reply.
             null
+        } finally {
+            handshakeDeadline.cancel()
         }
 
         if (accepted == null) {
@@ -328,6 +356,26 @@ class LanSocketTransport(
             socket.soTimeout = idleReadTimeoutMs
         } catch (_: Exception) {}
         readLoop(conn)
+    }
+
+    /**
+     * Reads the first frame's header and puts it back for the handshake. Refuses a frame that
+     * declares more than a HELLO may hold, before its body is waited for. Anything that isn't a v2
+     * frame is left to the handshake to refuse.
+     */
+    private fun requireHelloWithinLimit(input: PushbackInputStream) {
+        val first = input.read()
+        if (first < 0) return
+        if (first.toByte() != WireV2.MAGIC) {
+            input.unread(first)
+            return
+        }
+        val header = ByteArray(FRAME_HEADER_BYTES)
+        header[0] = first.toByte()
+        DataInputStream(input).readFully(header, 1, FRAME_HEADER_BYTES - 1)
+        input.unread(header)
+        val length = ByteBuffer.wrap(header, 3, 4).int
+        if (length > MAX_HELLO_BYTES) throw SyncProtocolException("Handshake message too large")
     }
 
     /** Paired devices with their pair keys; needs an unlocked vault. */

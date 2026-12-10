@@ -66,6 +66,12 @@ The first release since 2.6.3. It adds two-factor codes, passkeys, saving logins
 - **Release signing:** Release builds must be signed with the release key. Packaging the APK (`assembleRelease`) or the bundle (`bundleRelease`) fails without a key, with the Android debug key, or with a key whose fingerprint differs from the pinned `vaultpass.releaseCertSha256`, and a rejected APK or bundle is deleted.
 - **Entry lists never show a secret:** With an empty username, the list could show the entry's password or a custom field value as the second line. It now shows the website's host or nothing.
 - **Updates are verified before install:** A download that fails the size, checksum, package, version or signer check is deleted, and only HTTPS addresses are used for the update check, the download and every redirect.
+- **Autofill unlock answers only the app that asked:** The "Tap to unlock VaultPass" screen now checks that the form it is given belongs to the app the request came from. An app could have re-sent the unlock request with a forged form naming a browser and another site, and received that site's logins while the vault was open.
+- **Nothing you type in the editor is kept by Android:** The entry editor, vault setup and the autofill save and generate screens kept passwords, the 2FA key and other fields in the saved screen state, which Android holds after the vault locks. They now stay in the app's memory only. A rotation still keeps what you typed; if Android ends the app, an unsaved edit is gone.
+- **Apps whose signature can't be read are asked about first:** Such an app got a login matched by an `androidapp://` website without the first-use question.
+- **A two-factor suggestion is checked again when used:** It no longer fills an entry that was unlinked from the app, or whose website changed, after the suggestion was shown.
+- **Sync connections can't be held open:** A device on the network could keep the single incoming connection busy by sending a first message very slowly. The whole handshake now has 10 seconds, and a first message longer than 4,096 bytes is refused unread.
+- The key handed over by the fingerprint prompt is wiped from memory once the vault is open.
 
 ### Fixed
 - Finishing a sync with nothing to change now records the sync time and disconnects.
@@ -80,6 +86,15 @@ The first release since 2.6.3. It adds two-factor codes, passkeys, saving logins
 - **Search key:** The keyboard's Search key cleared the search and closed it. It now keeps the results and hides the keyboard.
 - **Backup password typed twice:** A secure export asks for its password twice and only exports when both match and are at least 8 characters. The export and import password fields are hidden until shown and use a password keyboard. Cancelling the import dialog forgets the password and the chosen file, so the next import doesn't show it. After saving an export, VaultPass reads the file back: one that differs from what was written is reported as damaged ("export again"), one that still holds old data after the export says to export to a new file, and one that can't be read back is reported as not checked. Results with a note (entries left out, file not checked) now show in a dialog, since a toast cut them off. Locking VaultPass closes both password dialogs.
 - **Navigation bar icons:** They follow the app's theme instead of the phone's, so they stay readable when the two differ, for example Dark Mode on a phone set to light mode.
+- **Locking no longer loses an entry you were writing:** After unlocking, VaultPass returns to the screen you were on, with what you typed.
+- **Security score with a passkey-only login:** The score card stayed on "Analyzing..." once the vault held a login with only a passkey. The score and counts now follow the vault directly, so they are also right after a sync or after autofill updates a password.
+- **"Hide passwords by default" works:** With it off, entry details and the editor show the password without a tap.
+- Unlock with an empty field is no longer a failed attempt, and the button stays off until something is typed.
+- The lock screen no longer flashes while a new vault is created, and "Your vault is empty" no longer flashes after unlocking.
+- Rotating the phone no longer cancels a running sync, and the back gesture on the sync review asks before leaving instead of reopening it.
+- Tapping Save twice no longer adds an entry twice, and tapping a back arrow twice no longer leaves a blank screen.
+- **Import:** A file that is no VaultPass export (an empty file, a photo) is refused at once instead of asking for a backup password. Files over 16 MB are refused, and large imports no longer freeze the screen.
+- Entries that can't be decrypted are no longer counted as "missing password".
 
 ## [2.6.3] - Current Release
 *(Published as v2.6.3 / Build 12)*

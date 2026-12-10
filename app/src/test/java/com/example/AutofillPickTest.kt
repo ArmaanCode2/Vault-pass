@@ -194,6 +194,31 @@ class AutofillPickTest {
     }
 
     @Test
+    fun unlockIntent_answersOnlyTheAppItWasMadeFor() {
+        val forApp = AutofillPick.createUnlockIntent(context, requestingPackage = "com.example.shop")
+        assertTrue(AutofillPick.unlockAllowedFor(forApp, "com.example.shop"))
+        // The form description comes from the app's own fill-in extras: one naming a browser is refused.
+        assertFalse(AutofillPick.unlockAllowedFor(forApp, "com.android.chrome"))
+        assertFalse(AutofillPick.unlockAllowedFor(forApp, null))
+        // A fill-in can't rebind the intent to another app.
+        forApp.fillIn(Intent().apply { data = Uri.parse("vaultpass-autofill-unlock:response#com.android.chrome") }, 0)
+        assertFalse(AutofillPick.unlockAllowedFor(forApp, "com.android.chrome"))
+        assertTrue(AutofillPick.unlockAllowedFor(forApp, "com.example.shop"))
+
+        // An unlock intent that names no app, and any other intent, answer nothing.
+        assertFalse(AutofillPick.unlockAllowedFor(AutofillPick.createUnlockIntent(context), "com.example.shop"))
+        assertFalse(AutofillPick.unlockAllowedFor(AutofillPick.createQuickCopyIntent(context), "com.example.shop"))
+        assertFalse(AutofillPick.unlockAllowedFor(null, "com.example.shop"))
+
+        // The manual mark and the other modes read the same with the app in the URI.
+        val manual = AutofillPick.createUnlockIntent(context, manualRequest = true, requestingPackage = "com.example.shop")
+        assertTrue(AutofillPick.isManualUnlock(manual))
+        assertTrue(AutofillPick.unlockAllowedFor(manual, "com.example.shop"))
+        assertNull(AutofillPick.readRequest(manual))
+        assertNull(AutofillPick.readTotpRequest(manual))
+    }
+
+    @Test
     fun manualUnlockIntent_isMarked_andAFillInCantMarkTheNormalOne() {
         assertTrue(AutofillPick.isManualUnlock(AutofillPick.createUnlockIntent(context, manualRequest = true)))
         val normal = AutofillPick.createUnlockIntent(context)

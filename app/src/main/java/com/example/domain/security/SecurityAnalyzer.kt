@@ -117,9 +117,15 @@ object RecommendationEngine {
 
 object SecurityAnalyzer {
 
+    // Compiled once: the score card now rates every password each time the vault changes.
+    private val REPEATED_CHARACTERS = Regex("(.)\\1{2,}")
+
     fun analyze(allEntries: List<VaultEntry>): SecurityStats {
-        // A passkey-only login has no password to rate: it is neither missing one nor weak.
-        val entries = allEntries.filterNot { it.password.isEmpty() && com.example.domain.models.EntryPasskeys.has(it) }
+        // A passkey-only login has no password to rate: it is neither missing one nor weak. Nor is a row that
+        // can't be decrypted: its placeholder has no password, which says nothing about the stored one.
+        val entries = allEntries.filterNot {
+            it.isDecryptionFailed || (it.password.isEmpty() && com.example.domain.models.EntryPasskeys.has(it))
+        }
         if (entries.isEmpty()) return SecurityStats.Empty
         
         val total = entries.size
@@ -243,7 +249,7 @@ object SecurityAnalyzer {
         }
 
         // C. Repeated characters (e.g., aaaaaa, 11111)
-        val repeatedPattern = Regex("(.)\\1{2,}")
+        val repeatedPattern = REPEATED_CHARACTERS
         if (repeatedPattern.containsMatchIn(password)) {
             score -= 50.0
         }
@@ -277,7 +283,7 @@ object SecurityAnalyzer {
             reasons.add("Contains common dictionary word")
         }
 
-        val repeatedPattern = Regex("(.)\\1{2,}")
+        val repeatedPattern = REPEATED_CHARACTERS
         if (repeatedPattern.containsMatchIn(password)) {
             reasons.add("Repeated characters detected")
         }

@@ -35,7 +35,7 @@ fun WeakPasswordsScreen(viewModel: VaultViewModel, navController: NavController)
             TopAppBar(
                 title = { Text(stringResource(R.string.security_weak_passwords), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack(); Unit }) {
+                    IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },

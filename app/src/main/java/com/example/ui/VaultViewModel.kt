@@ -136,6 +136,10 @@ class VaultViewModel(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    /** "Hide passwords by default", read ahead so a screen has the stored value at its first frame. */
+    val hidePasswordsByDefault: StateFlow<Boolean> = settingsRepository.hidePasswordsByDefault
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     private val _isImporting = MutableStateFlow(false)
     val isImporting: StateFlow<Boolean> = _isImporting.asStateFlow()
 
@@ -143,30 +147,48 @@ class VaultViewModel(
     val allDecryptedEntries: StateFlow<List<VaultEntry>?> = isUnlocked
         .flatMapLatest { unlocked ->
             if (unlocked) {
-                vaultRepository.decryptedEntries
+                // Null until the first list for this key is in: "still decrypting" is not "the vault is empty".
+                combine(vaultRepository.decryptedEntries, vaultRepository.entriesLoaded) { entries, loaded ->
+                    if (loaded) entries else null
+                }
             } else {
                 kotlinx.coroutines.flow.flowOf(null)
             }
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val isRecalculating = java.util.concurrent.atomic.AtomicBoolean(false)
-
+    /**
+     * The score card's numbers. While the vault is open and its entries are in, they are worked out from those
+     * entries, so they follow every change, whoever made it (this view model, a sync, autofill). Before that (the
+     * first moments after unlocking) the summary saved last time stands in. It used to be the saved summary
+     * throughout, refreshed when its password count differed from the number of rows: a passkey-only login is
+     * not counted as a password, so with one of those the card stayed on "Analyzing..." and kept recalculating.
+     */
     val securityStats: StateFlow<SecurityStatsSummary?> = kotlinx.coroutines.flow.combine(
         settingsRepository.securityStatsSummary,
-        vaultRepository.allRawEntities
-    ) { cachedStats, rawEntities ->
-        if (rawEntities.isEmpty()) {
-            com.example.domain.security.SecurityStatsSummary.Empty 
-        } else if (cachedStats != null && rawEntities.size != cachedStats.totalPasswords) {
-            if (isRecalculating.compareAndSet(false, true)) {
-                recalculateSecurityStats()
-            }
-            cachedStats.copy(securityStatus = "Analyzing...")
-        } else {
-            cachedStats
-        }
+        allDecryptedEntries.map { entries -> entries?.let { summaryOf(it) } }.flowOn(Dispatchers.Default)
+    ) { cachedStats, liveStats ->
+        liveStats ?: cachedStats
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** [entries] as the score card shows them. */
+    private fun summaryOf(entries: List<VaultEntry>): SecurityStatsSummary =
+        if (entries.isEmpty()) {
+            SecurityStatsSummary.Empty
+        } else {
+            val stats = SecurityAnalyzer.analyze(entries)
+            SecurityStatsSummary(
+                securityScore = stats.securityScore,
+                totalPasswords = stats.totalPasswords,
+                strongPasswordCount = stats.strongPasswords,
+                mediumPasswordCount = stats.mediumPasswords,
+                weakPasswordCount = stats.weakPasswords,
+                reusedPasswordCount = stats.reusedPasswords,
+                missingPasswordCount = stats.missingPasswords,
+                securityStatus = stats.securityStatus,
+                lastUpdatedTimestamp = System.currentTimeMillis()
+            )
+        }
 
     private val detailedSecurityStats: Flow<SecurityStats?> = allDecryptedEntries
         .filterNotNull()
@@ -195,22 +217,7 @@ class VaultViewModel(
                 val start = crypto.keyState()
                 if (!start.hasKey) return@launch
                 val entries = vaultRepository.getAllEntriesSync()
-                val summary = if (entries.isEmpty()) {
-                    com.example.domain.security.SecurityStatsSummary.Empty
-                } else {
-                    val stats = SecurityAnalyzer.analyze(entries)
-                    SecurityStatsSummary(
-                        securityScore = stats.securityScore,
-                        totalPasswords = stats.totalPasswords,
-                        strongPasswordCount = stats.strongPasswords,
-                        mediumPasswordCount = stats.mediumPasswords,
-                        weakPasswordCount = stats.weakPasswords,
-                        reusedPasswordCount = stats.reusedPasswords,
-                        missingPasswordCount = stats.missingPasswords,
-                        securityStatus = stats.securityStatus,
-                        lastUpdatedTimestamp = System.currentTimeMillis()
-                    )
-                }
+                val summary = summaryOf(entries)
                 // The vault may have locked while this ran: what was read then is not the vault.
                 if (crypto.keyState() != start) return@launch
                 settingsRepository.saveSecurityStatsSummary(summary)
@@ -218,8 +225,6 @@ class VaultViewModel(
                 throw e
             } catch (e: Exception) {
                 if (com.example.BuildConfig.DEBUG) e.printStackTrace()
-            } finally {
-                isRecalculating.set(false)
             }
         }.also { job ->
             securityStatsJobs += job
@@ -467,6 +472,8 @@ class VaultViewModel(
      * submit) waits, and if the vault is open by then it only checks the password.
      */
     suspend fun unlockWithPassword(password: String): AuthResult {
+        // Nothing typed is not an attempt: it must not count towards the lockout.
+        if (password.isEmpty()) return AuthResult.INVALID_PASSWORD
         // Read before anything else: a lock from here on (even while this waits) keeps the vault locked.
         val lockEpoch = sessionManager.currentLockEpoch()
         countUnlockCall(1)
@@ -859,6 +866,8 @@ class VaultViewModel(
                 }
             }
         } finally {
+            // However this ends, the caller's copy of the key is not left in memory (the vault keeps its own).
+            java.util.Arrays.fill(dek, 0.toByte())
             countUnlockCall(-1)
         }
     }
@@ -1073,12 +1082,18 @@ class VaultViewModel(
      */
     fun saveFromEditor(token: String, entry: VaultEntry, isEditing: Boolean) {
         if (_editorSave.value?.let { it.token == token && !it.done } == true) return
+        // An editor saves once: a tap on Save between the save finishing and the screen closing added the entry again.
+        if (token in savedEditorTokens) return
         _editorSave.value = EditorSave(token, done = false, success = false)
         viewModelScope.launch {
             val success = if (isEditing) updateEntrySync(withStoredPasskeys(entry)) else addEntrySync(entry)
+            if (success) savedEditorTokens += token
             _editorSave.value = EditorSave(token, done = true, success = success)
         }
     }
+
+    /** The editors (by token) whose save succeeded. Main thread only. */
+    private val savedEditorTokens = HashSet<String>()
 
     /** [entry] from the editor with the passkeys stored now (see EntryPasskeys.keepStored). */
     private suspend fun withStoredPasskeys(entry: VaultEntry): VaultEntry {
@@ -1360,10 +1375,8 @@ class VaultViewModel(
     }
 
     /** True for the plaintext import formats (TXT or JSON); anything else is tried as an encrypted .vpex. */
-    fun isPlaintextImport(fileContent: String): Boolean {
-        val start = fileContent.removePrefix("\uFEFF").trimStart()
-        return start.startsWith("{") || start.startsWith("[") || com.example.domain.exportimport.TxtVaultFormat.looksLikeTxt(start)
-    }
+    fun isPlaintextImport(fileContent: String): Boolean =
+        com.example.domain.exportimport.ImportFile.isPlaintext(fileContent)
 
     fun decodeImportPayload(fileContent: String): Pair<List<VaultEntry>, Int> {
         // A UTF-8 BOM (e.g. after editing the file in Notepad) isn't part of the content.

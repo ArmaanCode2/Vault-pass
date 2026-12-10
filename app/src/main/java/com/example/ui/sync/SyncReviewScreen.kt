@@ -1,5 +1,6 @@
 package com.example.ui.sync
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -96,6 +97,10 @@ fun SyncReviewScreen(
     var entryBeingEdited by remember { mutableStateOf<EntryDiffItem?>(null) }
 
     val diff = diffResult
+
+    // System back does what the back arrow does. Popping straight to the sync screen would open
+    // this review again, because the review is still there.
+    BackHandler { showCancelDialog = true }
 
     Scaffold(
         topBar = {

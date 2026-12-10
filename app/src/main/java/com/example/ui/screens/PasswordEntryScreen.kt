@@ -17,8 +17,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.InputChip
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +55,6 @@ import com.vaultpass.synccore.EntryLimits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,62 +63,46 @@ fun PasswordEntryScreen(
     navController: NavController,
     entryId: Int?
 ) {
-    val hidePasswordsByDefault by viewModel.settingsRepository.hidePasswordsByDefault.collectAsStateWithLifecycle(initialValue = true)
-    
-    // The entry whose values the fields below hold. They survive a rotation; reloading the entry
-    // then must not overwrite what the user typed, nor hide the form behind a spinner (F24).
-    var loadedEntryId by rememberSaveable { mutableStateOf<Int?>(null) }
+    // What the user typed is held in memory only (see EntryEditorDraft): it survives a rotation and a lock, and
+    // nothing of the entry reaches the saved instance state. Shown on its own (no navigation entry), the draft is
+    // the activity's, so its key keeps a new entry and each edited entry apart.
+    val draft: com.example.ui.EntryEditorDraft =
+        androidx.lifecycle.viewmodel.compose.viewModel(key = "entry-editor-${entryId ?: "new"}")
+    // The entry whose values the fields below hold. Reloading the entry after a rotation must not overwrite
+    // what the user typed, nor hide the form behind a spinner (F24).
+    var loadedEntryId by draft::loadedEntryId
     val fieldsLoaded = entryId != null && loadedEntryId == entryId
     var existingEntry by remember { mutableStateOf<VaultEntry?>(null) }
     var isLoading by remember { mutableStateOf(entryId != null && !fieldsLoaded) }
 
-    var title by rememberSaveable { mutableStateOf("") }
-    var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var website by rememberSaveable { mutableStateOf("") }
-    var notes by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("Personal") }
-    var isFavorite by rememberSaveable { mutableStateOf(false) }
-    var customFields by rememberSaveable(
-        stateSaver = Saver(
-            save = { Json.encodeToString(it) },
-            restore = { Json.decodeFromString<List<CustomField>>(it) }
-        )
-    ) { mutableStateOf(emptyList<CustomField>()) }
+    var title by draft::title
+    var username by draft::username
+    var password by draft::password
+    var website by draft::website
+    var notes by draft::notes
+    var category by draft::category
+    var isFavorite by draft::isFavorite
+    var customFields by draft::customFields
     // Extra websites (autofill matches on all of them), kept apart from the other custom fields while editing.
-    var extraWebsites by rememberSaveable(
-        stateSaver = listSaver(
-            save = { it },
-            restore = { it }
-        )
-    ) { mutableStateOf(emptyList<String>()) }
+    var extraWebsites by draft::extraWebsites
     // The 2FA (TOTP) setup link, empty for none; other "vp:" fields are kept untouched.
-    var totpUri by rememberSaveable { mutableStateOf("") }
-    var keptReserved by rememberSaveable(
-        stateSaver = Saver(
-            save = { Json.encodeToString(it) },
-            restore = { Json.decodeFromString<List<CustomField>>(it) }
-        )
-    ) { mutableStateOf(emptyList<CustomField>()) }
+    var totpUri by draft::totpUri
+    var keptReserved by draft::keptReserved
     var showTotpScanner by rememberSaveable { mutableStateOf(false) }
     var confirmTotpRemove by rememberSaveable { mutableStateOf(false) }
     var showTotpKeyDialog by rememberSaveable { mutableStateOf(false) }
-    var tags by rememberSaveable(
-        stateSaver = listSaver(
-            save = { it },
-            restore = { it }
-        )
-    ) { mutableStateOf(emptyList<String>()) }
-    var newTagText by rememberSaveable { mutableStateOf("") }
+    var tags by draft::tags
+    var newTagText by draft::newTagText
     /** Why the last "add tag" did nothing; a silent no-op looks like a broken button. */
     var tagMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var customFieldMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var passwordVisible by rememberSaveable { mutableStateOf(!hidePasswordsByDefault) }
+    // The stored setting (the view model reads it ahead); a flow collected here would still hold its initial value.
+    var passwordVisible by rememberSaveable { mutableStateOf(!viewModel.hidePasswordsByDefault.value) }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
     // Identifies this editor's save in the view model; kept across a rotation.
-    val saveToken = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val saveToken = draft.saveToken
     val editorSave by viewModel.editorSave.collectAsStateWithLifecycle()
     val isSaving = editorSave?.let { it.token == saveToken && !it.done } == true
     var showSaveError by rememberSaveable { mutableStateOf(false) }
@@ -169,6 +149,18 @@ fun PasswordEntryScreen(
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     Toast.makeText(context, R.string.entry_no_longer_available, Toast.LENGTH_SHORT).show()
                     navController.popBackStack()
+                }
+                return@LaunchedEffect
+            }
+            if (loaded.isDecryptionFailed) {
+                // A placeholder, not the entry (the vault locked during the load, or the row can't be read). It
+                // never goes into the form: Save would write it over the stored entry. Locked: the editor loads
+                // again after the unlock. Unreadable: there is nothing to edit.
+                if (viewModel.isUnlocked.value) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        Toast.makeText(context, R.string.entry_no_longer_available, Toast.LENGTH_SHORT).show()
+                        navController.popBackStack()
+                    }
                 }
                 return@LaunchedEffect
             }
@@ -233,6 +225,10 @@ fun PasswordEntryScreen(
         website.isNotBlank() || notes.isNotBlank() || customFields.isNotEmpty() || extraWebsites.any { it.isNotBlank() } ||
         totpUri.isNotEmpty()
     }
+
+    // Under a locked vault the draft keeps only unsaved changes (see EntryEditorDraft).
+    androidx.compose.runtime.SideEffect { draft.hasUnsavedChanges = hasUnsavedChanges }
+    LaunchedEffect(draft) { draft.clearOnLockWhenUnchanged(viewModel.sessionManager.lockEpochs) }
 
     if (showTotpScanner) {
         TotpQrScanner(
@@ -366,7 +362,8 @@ fun PasswordEntryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = {
+                // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
+                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed {
                     if (hasUnsavedChanges) showDiscardConfirm = true
                     else navController.popBackStack()
                     Unit

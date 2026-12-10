@@ -152,7 +152,11 @@ open class AutofillAuthActivity : FragmentActivity() {
             LaunchedEffect(isUnlocked) {
                 // Pick, save, generate and quick-copy modes stay open after unlocking: the user chooses first.
                 if (isUnlocked && pick == null && pendingSave == null && generate == null && !quickCopy && totp == null) {
-                    val structure = assistStructure
+                    // Only the form of the app the unlock chip was made for: the structure comes from that app's
+                    // fill-in extras, so one naming another app (a browser on some site) gets no answer.
+                    val structure = assistStructure?.takeIf {
+                        com.example.service.AutofillPick.unlockAllowedFor(intent, it.activityComponent?.packageName)
+                    }
 
                     val app = application as VaultPassApplication
                     var fillResponse: android.service.autofill.FillResponse? = null
@@ -451,6 +455,13 @@ open class AutofillAuthActivity : FragmentActivity() {
         lifecycleScope.launch {
             val entry = try {
                 container.vaultRepository.getAllEntriesSync().firstOrNull { it.syncId == request.syncId && !it.isDecryptionFailed }
+                    // Checked again now: the suggestion may be older than an unlink or a changed website.
+                    ?.takeIf {
+                        com.example.service.VaultAutofillService.stillMatches(
+                            this@AutofillAuthActivity, container.vaultRepository, it,
+                            request.packageName, request.webDomain, request.webScheme
+                        )
+                    }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 null

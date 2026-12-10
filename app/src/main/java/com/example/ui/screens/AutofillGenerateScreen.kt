@@ -60,12 +60,15 @@ fun AutofillGenerateScreen(
     onUse: (password: String, save: Boolean, title: String, username: String) -> Unit,
     onCancel: () -> Unit
 ) {
-    var password by rememberSaveable { mutableStateOf(generate()) }
+    // Held in memory by the activity (see AutofillScreenDraft): a rotation keeps the same password, and neither it
+    // nor the typed title and username reach the saved instance state.
+    val draft: com.example.ui.AutofillScreenDraft = androidx.lifecycle.viewmodel.compose.viewModel(key = "autofill-generate")
+    val password = draft.password ?: generate().also { draft.password = it }
     // Off by default: a sign-up or password change can still fail, and Android's save prompt (or the history)
     // covers the password until the site accepts it.
     var save by rememberSaveable { mutableStateOf(false) }
-    var title by rememberSaveable { mutableStateOf(defaultTitle) }
-    var username by rememberSaveable { mutableStateOf(defaultUsername) }
+    val title = draft.title ?: defaultTitle
+    val username = draft.username ?: defaultUsername
 
     Scaffold(
         topBar = {
@@ -102,7 +105,7 @@ fun AutofillGenerateScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = { password = generate() }) {
+                IconButton(onClick = { draft.password = generate() }) {
                     Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.autofill_generate_again))
                 }
             }
@@ -128,7 +131,7 @@ fun AutofillGenerateScreen(
             if (save && updateEntry == null) {
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = { draft.title = it },
                     label = { Text(stringResource(R.string.common_title)) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -136,7 +139,7 @@ fun AutofillGenerateScreen(
                 )
                 OutlinedTextField(
                     value = username,
-                    onValueChange = { username = it },
+                    onValueChange = { draft.username = it },
                     label = { Text(stringResource(R.string.common_username)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),

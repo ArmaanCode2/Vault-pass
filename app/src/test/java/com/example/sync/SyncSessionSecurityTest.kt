@@ -230,6 +230,63 @@ class SyncSessionSecurityTest {
         }
     }
 
+    @Test
+    fun tricklingPeer_isDroppedAtTheHandshakeDeadline_andFreesTheConnectionSlot() = runBlocking {
+        val key = pairTestDesktop(repository, protector, "desktop-1", "Work PC")
+        val quickPort = port + 1
+        val quick = newTransport(quickPort, timeoutMs = 400)
+        quick.startServer()
+        try {
+            val started = System.currentTimeMillis()
+            connect(quickPort).use { trickler ->
+                // A HELLO of legal size whose body arrives a byte at a time, each well inside the read timeout.
+                val output = DataOutputStream(trickler.getOutputStream())
+                output.writeByte(WireV2.MAGIC.toInt())
+                output.writeByte(WireV2.VERSION.toInt())
+                output.writeByte(WireV2.TYPE_HELLO.toInt())
+                output.writeInt(4000)
+                output.flush()
+                kotlin.concurrent.thread(isDaemon = true) {
+                    try {
+                        repeat(40) {
+                            Thread.sleep(100)
+                            output.writeByte(0)
+                            output.flush()
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                assertEquals(0, drainUntilClosed(trickler).size)
+            }
+            assertTrue("The handshake deadline counts from accept, not per read", System.currentTimeMillis() - started < 2000)
+
+            // The single connection slot is free again: a paired desktop is served.
+            ScriptedDesktop.connect(quickPort, key).use { desktop ->
+                desktop.send(SyncFrame.SyncRequest("desktop-1", "Work PC"))
+                assertTrue(waitUntil { quick.pendingSyncRequest.value != null })
+            }
+        } finally {
+            quick.stopServer()
+        }
+    }
+
+    @Test
+    fun anOversizedHello_isRefusedBeforeItsBodyIsRead() {
+        val started = System.currentTimeMillis()
+        connect().use { socket ->
+            DataOutputStream(socket.getOutputStream()).apply {
+                writeByte(WireV2.MAGIC.toInt())
+                writeByte(WireV2.VERSION.toInt())
+                writeByte(WireV2.TYPE_HELLO.toInt())
+                writeInt(WireV2.MAX_PAYLOAD_BYTES)
+                flush()
+            }
+            assertEquals("Phone must not answer", 0, drainUntilClosed(socket).size)
+        }
+        assertTrue("Refused at once, not after the handshake timeout", System.currentTimeMillis() - started < 2000)
+        assertFalse(transport.isConnected)
+    }
+
     // --- Syncs started on the phone ---
 
     @Test

@@ -31,14 +31,14 @@ import com.example.ui.VaultViewModel
 @Composable
 fun MissingPasswordsScreen(viewModel: VaultViewModel, navController: NavController) {
     val missingEntries by viewModel.missingEntriesList.collectAsStateWithLifecycle()
-    val securityStats by viewModel.settingsRepository.securityStatsSummary.collectAsStateWithLifecycle(initialValue = null)
+    val securityStats by viewModel.securityStats.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.security_missing_passwords), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack(); Unit }) {
+                    IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },

@@ -209,7 +209,7 @@ object CredentialProviderSupport {
             verifiedBrowser = false,
             linkedSyncIds = linked
         ).map { it.entry }.filter { usable(it) }
-        return PasswordMatches(found, firstUse = pinned == null && result == AppSignatureCheck.Result.OK, linkedSyncIds = linked)
+        return PasswordMatches(found, firstUse = AppSignatureCheck.isFirstUse(pinned, result), linkedSyncIds = linked)
     }
 
     private fun usable(entry: VaultEntry): Boolean =

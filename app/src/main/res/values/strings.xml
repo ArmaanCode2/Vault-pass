@@ -63,6 +63,7 @@
     <string name="dashboard_favorites">Favorites</string>
     <string name="dashboard_recently_accessed">Recently Accessed</string>
     <string name="dashboard_vault_empty">Your vault is empty</string>
+    <string name="import_file_too_large">This file is too large to import.</string>
     <string name="dashboard_search_placeholder">Search vault…</string>
     <string name="dashboard_search_results_for">Showing results for: \"%s\"</string>
     <string name="dashboard_clear_search">Clear Search</string>

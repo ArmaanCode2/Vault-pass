@@ -146,12 +146,14 @@ fun LockScreen(
                     val isUnlocking by viewModel.isUnlocking.collectAsStateWithLifecycle()
                     val coroutineScope = rememberCoroutineScope()
                     val isButtonDisabled = isUnlocking || isLockedOut
+                    // Nothing typed is not an attempt: Unlock (and the keyboard's Done) wait for a password.
+                    val canSubmit = !isButtonDisabled && password.isNotEmpty()
                     val incorrectPasswordError = stringResource(R.string.lock_incorrect_password)
                     val migrationFailedError = stringResource(R.string.lock_migration_failed)
                     val interruptedError = stringResource(R.string.lock_interrupted)
 
                     val performUnlock = {
-                        if (!isButtonDisabled) {
+                        if (canSubmit) {
                             coroutineScope.launch {
                                 val result = viewModel.unlockWithPassword(password)
                                 if (result == com.example.ui.AuthResult.INVALID_PASSWORD) {
@@ -212,7 +214,7 @@ fun LockScreen(
 
                     Button(
                         onClick = { performUnlock() },
-                        enabled = !isButtonDisabled,
+                        enabled = canSubmit,
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(

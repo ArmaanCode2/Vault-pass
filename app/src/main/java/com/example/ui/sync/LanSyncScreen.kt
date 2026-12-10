@@ -1,5 +1,8 @@
 package com.example.ui.sync
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -89,10 +93,13 @@ fun LanSyncScreen(
         }
     }
 
+    val activity = LocalContext.current.findActivity()
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
-            // Leaving for the review screen is not leaving the sync.
-            if (viewModel.isSyncing.value && viewModel.diffResult.value == null &&
+            // Leaving for the review screen is not leaving the sync, and neither is a configuration
+            // change (rotation, dark mode, font size): the view model and its sync survive it.
+            if (activity?.isChangingConfigurations != true &&
+                viewModel.isSyncing.value && viewModel.diffResult.value == null &&
                 viewModel.pendingPlanApproval.value == null
             ) {
                 viewModel.cancelActiveSync()
@@ -373,6 +380,13 @@ fun LanSyncScreen(
             )
         }
     }
+}
+
+/** The Activity hosting this context, unwrapping any ContextWrapper; null if there is none. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

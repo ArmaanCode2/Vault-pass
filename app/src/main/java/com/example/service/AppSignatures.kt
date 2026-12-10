@@ -55,9 +55,17 @@ object AppSignatureCheck {
         OK,
         /** Signed with a certificate that doesn't prove the remembered one, or unreadable while a pin exists. */
         CHANGED,
-        /** No pin yet and the app's certificates can't be read (not visible): filled as before, nothing stored. */
+        /** No pin yet and the app's certificates can't be read (not visible): asked first like a first use, nothing stored. */
         UNKNOWN
     }
+
+    /**
+     * Whether an app that gave [result] with [pinned] is one VaultPass has no certificate for yet: a login matched only
+     * by an `androidapp://` website then asks first. That is the first fill ([Result.OK], which stores the pin) and an
+     * app whose certificates can't be read ([Result.UNKNOWN]): it used to get such a login without a question, and
+     * as nothing is ever pinned for it, any app using that package name would have.
+     */
+    fun isFirstUse(pinned: String?, result: Result): Boolean = pinned == null && result != Result.CHANGED
 
     /** The pin stored for [signers]: its current certificates, sorted, comma-separated. */
     fun pinOf(signers: PackageSigners): String = signers.current.sorted().joinToString(",")

@@ -172,7 +172,8 @@ class VaultAutofillService : AutofillService() {
             return null
         }
 
-        val intent = AutofillPick.createUnlockIntent(this, manualRequest)
+        // Bound to the app this request really came from: after unlocking, only its form is answered.
+        val intent = AutofillPick.createUnlockIntent(this, manualRequest, requestedPackage)
         // Must be mutable: the framework adds EXTRA_ASSIST_STRUCTURE through fill-in extras.
         val pendingIntent = android.app.PendingIntent.getActivity(
             this,
@@ -302,6 +303,65 @@ class VaultAutofillService : AutofillService() {
             } else {
                 android.app.PendingIntent.FLAG_CANCEL_CURRENT
             }
+
+        /**
+         * Whether [entry] is still a match for the app or page a two-factor suggestion was made for. That
+         * suggestion's intent can be used long after it was made, and again: since then the app may have been
+         * unlinked, the entry's website changed, or the app replaced by another one under the same name.
+         * [webDomain] and [webScheme] are the page a verified browser showed (null for an app).
+         */
+        internal suspend fun stillMatches(
+            context: android.content.Context,
+            vaultRepository: com.example.repository.VaultRepository,
+            entry: com.example.domain.models.VaultEntry,
+            packageName: String,
+            webDomain: String?,
+            webScheme: String?
+        ): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val verifiedBrowser = BrowserVerifier.get(context).isVerifiedBrowser(packageName)
+            // The page was a verified browser's: without the browser there is no page to match.
+            if (webDomain != null && !verifiedBrowser) return@withContext false
+            val linkableApp = !verifiedBrowser && AutofillCredentialMatcher.canLinkPackage(packageName) &&
+                packageName != context.packageName
+            val linkedSyncIds = if (linkableApp) {
+                // As in buildResponseForStructure: a changed signature, or a pin that can't be read, gets nothing.
+                val pinned = try {
+                    vaultRepository.autofillAppCertPin(packageName)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    return@withContext false
+                }
+                val (result, _) = AppSignatureCheck.check(pinned, PackageManagerSignerSource(context.packageManager).signers(packageName))
+                if (result == AppSignatureCheck.Result.CHANGED) return@withContext false
+                try {
+                    vaultRepository.linkedAutofillSyncIds(packageName)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    emptySet()
+                }
+            } else {
+                emptySet()
+            }
+            val relatedSites = if (verifiedBrowser) {
+                try {
+                    RelatedSites.get(context)
+                } catch (e: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            AutofillCredentialMatcher.matchEntries(
+                entries = listOf(entry),
+                requestedPackage = packageName,
+                requestedWebDomain = webDomain,
+                publicSuffixList = loadPublicSuffixList(context, null),
+                verifiedBrowser = verifiedBrowser,
+                linkedSyncIds = linkedSyncIds,
+                webScheme = webScheme,
+                relatedSites = relatedSites
+            ).isNotEmpty()
+        }
 
         /** The Public Suffix List, or null (exact host matches only) when it can't be loaded. Off the main thread. */
         internal fun loadPublicSuffixList(
@@ -462,7 +522,7 @@ class VaultAutofillService : AutofillService() {
                 diagnostics?.log("App signature check: $result")
                 // A pin that can't be read is treated like a changed signature (fail closed).
                 signatureChanged = result == AppSignatureCheck.Result.CHANGED || pinReadFailed
-                firstUse = !pinReadFailed && pinned == null && result == AppSignatureCheck.Result.OK
+                firstUse = !pinReadFailed && AppSignatureCheck.isFirstUse(pinned, result)
                 newPin = pin
             }
 

@@ -41,6 +41,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.VaultViewModel
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun VaultApp(
@@ -49,6 +50,31 @@ fun VaultApp(
 ) {
     val launchState by viewModel.launchState.collectAsStateWithLifecycle()
     val isUnlocked by viewModel.isUnlocked.collectAsStateWithLifecycle()
+    val isSettingUp by viewModel.isSettingUp.collectAsStateWithLifecycle()
+    // Kept above the lock: the screens leave while the vault is locked, but where the user was (and an entry
+    // being written, see EntryEditorDraft) is there again after unlocking, instead of the home screen.
+    val navController = rememberNavController()
+    // A NavController saves its back stack only once a NavHost gave it the graph. Recreated while the vault is
+    // locked (a rotation on the lock screen: no NavHost), it holds the restored stack without saving it, and the
+    // next recreation would lose it. So the stack it was restored from is carried here until it saves its own.
+    val carriedNavState = androidx.compose.runtime.saveable.rememberSaveable(
+        saver = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<android.os.Bundle?>, android.os.Bundle>(
+            save = { navController.saveState() ?: it.value },
+            restore = { androidx.compose.runtime.mutableStateOf(it) }
+        )
+    ) { androidx.compose.runtime.mutableStateOf<android.os.Bundle?>(null) }
+    androidx.compose.runtime.remember(navController) {
+        // Before any NavHost: a controller that came back empty takes the carried stack.
+        if (navController.saveState() == null) carriedNavState.value?.let { navController.restoreState(it) }
+        true
+    }
+    androidx.compose.runtime.LaunchedEffect(navController) {
+        // Each lock: the sync screens' view model ends for good then (LanSyncViewModel.retire), so they are not
+        // kept for after the unlock, which returns to the screen under them.
+        viewModel.sessionManager.lockEpochs.drop(1).collect {
+            navController.popBackStack("lan_sync", inclusive = true)
+        }
+    }
 
     if (launchState == null) {
         Box(
@@ -60,7 +86,9 @@ fun VaultApp(
         return
     }
 
-    if (launchState == com.example.ui.VaultLaunchState.SETUP) {
+    // Setup stays up until the new vault is open: the master hash is written first, which already reads as
+    // "a vault exists", and the lock screen showed for the length of a key derivation.
+    if (launchState == com.example.ui.VaultLaunchState.SETUP || isSettingUp) {
         SetupScreen(viewModel)
     } else if (launchState == com.example.ui.VaultLaunchState.UNREADABLE && !isUnlocked) {
         // F17: a settings read error never shows Setup (which would overwrite the vault key).
@@ -82,7 +110,6 @@ fun VaultApp(
             )
         }
         rememberUpdateController()?.let { UpdateDialogHost(it) }
-        val navController = rememberNavController()
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStackEntry?.destination?.route?.substringBefore("/")
         val showBottomNav = currentRoute in listOf("dashboard", "security", "generator", "settings")

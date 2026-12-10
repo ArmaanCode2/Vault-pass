@@ -89,6 +89,11 @@ class VaultRepository(
     private val _decryptedEntries = MutableStateFlow<List<VaultEntry>>(emptyList())
     val decryptedEntries: StateFlow<List<VaultEntry>> = _decryptedEntries.asStateFlow()
 
+    // False from a lock until the first list decrypted with the next key is published: until then an empty
+    // [decryptedEntries] means "not read yet", not "no entries".
+    private val _entriesLoaded = MutableStateFlow(false)
+    val entriesLoaded: StateFlow<Boolean> = _entriesLoaded.asStateFlow()
+
     private val _recycleBinEntries = MutableStateFlow<List<VaultListEntry>>(emptyList())
     val recycleBinEntries: StateFlow<List<VaultListEntry>> = _recycleBinEntries.asStateFlow()
 
@@ -125,6 +130,7 @@ class VaultRepository(
         if (!start.hasKey) {
             clearIfStillLocked(start.generation) {
                 decryptedCacheMap.clear()
+                _entriesLoaded.value = false
                 _decryptedEntries.value = emptyList()
             }
             return@withLock
@@ -149,6 +155,7 @@ class VaultRepository(
             decryptedCacheMap.putAll(decryptedNow)
             activeUndecryptable.update(gen, failedNow)
             _decryptedEntries.value = decryptedList
+            _entriesLoaded.value = true
         }
     }
 
@@ -322,6 +329,7 @@ class VaultRepository(
             recycleBinCacheMap.clear()
             activeUndecryptable.clear()
             recycleBinUndecryptable.clear()
+            _entriesLoaded.value = false
             _decryptedEntries.value = emptyList()
             _recycleBinEntries.value = emptyList()
         }

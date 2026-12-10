@@ -35,7 +35,7 @@ fun ReusedPasswordsScreen(viewModel: VaultViewModel, navController: NavControlle
             TopAppBar(
                 title = { Text(stringResource(R.string.security_reused_passwords), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStack(); Unit }) {
+                    IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },

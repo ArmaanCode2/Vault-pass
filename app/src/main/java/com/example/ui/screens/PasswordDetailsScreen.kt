@@ -104,7 +104,8 @@ fun PasswordDetailsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = { navController.popBackStack(); Unit }) {
+                // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
+                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -219,7 +220,9 @@ fun PasswordDetailsScreen(
                                 label = stringResource(R.string.common_password),
                                 value = entry.password,
                                 onCopy = { viewModel.copyToClipboard(context, "Password", entry.password) },
-                                isPassword = true
+                                isPassword = true,
+                                // "Hide passwords by default" off: the password shows without a tap.
+                                initiallyRevealed = !viewModel.hidePasswordsByDefault.collectAsStateWithLifecycle().value
                             )
                         }
                         
@@ -557,8 +560,14 @@ fun SectionCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun CredentialField(label: String, value: String, onCopy: () -> Unit, isPassword: Boolean = false) {
-    var isRevealed by remember { mutableStateOf(false) }
+fun CredentialField(
+    label: String,
+    value: String,
+    onCopy: () -> Unit,
+    isPassword: Boolean = false,
+    initiallyRevealed: Boolean = false
+) {
+    var isRevealed by remember { mutableStateOf(initiallyRevealed) }
     
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
