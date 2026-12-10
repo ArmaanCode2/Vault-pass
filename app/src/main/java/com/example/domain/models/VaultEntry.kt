@@ -15,7 +15,9 @@ data class VaultListEntry(
     val isFavorite: Boolean,
     val isDecryptionFailed: Boolean = false,
     val isDeleted: Boolean = false,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    /** Whether the entry has a password (the list offers to copy it). The password itself is never in a list entry. */
+    val hasPassword: Boolean = false
 )
 
 @Serializable

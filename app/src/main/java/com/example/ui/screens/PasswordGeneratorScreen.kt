@@ -1,10 +1,10 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StatusColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -76,8 +76,8 @@ fun PasswordGeneratorScreen(
     }
     val strengthColor = when {
         entropyBits < 50 -> MaterialTheme.colorScheme.error
-        entropyBits < 80 -> Color(0xFFFFB4AB) // Orange-ish or just secondary
-        else -> MaterialTheme.colorScheme.primaryContainer
+        entropyBits < 80 -> StatusColors.fair
+        else -> StatusColors.good
     }
     val crackTime = when {
         entropyBits < 40 -> "Instantly"
@@ -98,22 +98,8 @@ fun PasswordGeneratorScreen(
                 .systemBarsPadding()
         ) {
             // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.Password, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Generator", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            }
+            // A tab: it has no way back of its own.
+            AppTopBar(title = stringResource(R.string.nav_generator), titleIcon = Icons.Default.Password)
 
             Column(
                 modifier = Modifier
@@ -126,16 +112,16 @@ fun PasswordGeneratorScreen(
                 // Password Display Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("GENERATED PASSWORD", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.generator_generated_password), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Surface(
                                 color = strengthColor.copy(alpha = 0.1f),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = MaterialTheme.shapes.large
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -151,8 +137,8 @@ fun PasswordGeneratorScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha=0.5f), RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha=0.5f), MaterialTheme.shapes.small)
+                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), MaterialTheme.shapes.small)
                                 .padding(16.dp)
                                 .defaultMinSize(minHeight = 80.dp),
                             contentAlignment = Alignment.Center
@@ -169,21 +155,21 @@ fun PasswordGeneratorScreen(
                             Button(
                                 onClick = { viewModel?.copyToClipboard(context, "Password", generatedPassword) },
                                 modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = MaterialTheme.shapes.small
                             ) {
                                 Icon(Icons.Default.ContentCopy, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Copy Password")
+                                Text(stringResource(R.string.generator_copy_password))
                             }
 
                             OutlinedButton(
                                 onClick = { generate() },
                                 modifier = Modifier.size(48.dp),
                                 contentPadding = PaddingValues(0.dp),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = MaterialTheme.shapes.small,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Regenerate", tint = MaterialTheme.colorScheme.onSurface)
+                                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.generator_regenerate), tint = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -192,15 +178,15 @@ fun PasswordGeneratorScreen(
                 // Security Analysis Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("SECURITY ANALYSIS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.generator_security_analysis), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         
                         // Progress Bar
-                        Row(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
+                        Row(modifier = Modifier.fillMaxWidth().height(8.dp).clip(MaterialTheme.shapes.extraSmall)) {
                             val ratio = (entropyBits / 120f).coerceIn(0f, 1f)
                             Box(modifier = Modifier.weight(ratio.coerceAtLeast(0.01f)).fillMaxHeight().background(strengthColor))
                             Box(modifier = Modifier.weight((1f - ratio).coerceAtLeast(0.01f)).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer))
@@ -218,19 +204,19 @@ fun PasswordGeneratorScreen(
                 // Configuration Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("CONFIGURATION", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.generator_configuration), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f))
                         
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Length", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                                Text(stringResource(R.string.generator_length), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                                 Box(
-                                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp)).border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f), RoundedCornerShape(4.dp)).padding(horizontal = 12.dp, vertical = 4.dp)
+                                    modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.extraSmall).border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f), MaterialTheme.shapes.extraSmall).padding(horizontal = 12.dp, vertical = 4.dp)
                                 ) {
                                     Text(length.toInt().toString(), style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
                                 }
@@ -273,8 +259,8 @@ fun ConfigToggle(iconLabel: String, title: String, checked: Boolean, onCheckedCh
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha=0.4f), RoundedCornerShape(8.dp))
-            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha=0.4f), MaterialTheme.shapes.small)
+            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), MaterialTheme.shapes.small)
             .padding(16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -283,8 +269,8 @@ fun ConfigToggle(iconLabel: String, title: String, checked: Boolean, onCheckedCh
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(4.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f), RoundedCornerShape(4.dp)),
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.extraSmall)
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f), MaterialTheme.shapes.extraSmall),
                 contentAlignment = Alignment.Center
             ) {
                 Text(iconLabel, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.primary)
@@ -294,7 +280,6 @@ fun ConfigToggle(iconLabel: String, title: String, checked: Boolean, onCheckedCh
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primaryContainer)
         )
     }
 }
@@ -316,7 +301,7 @@ private fun AutofillHistorySection(viewModel: com.example.ui.VaultViewModel) {
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

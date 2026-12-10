@@ -298,8 +298,17 @@ class VaultViewModel(
                 }
             }
         }
-        filtered.map { vaultRepository.entryToVaultListEntry(it) }
+        // From A to Z as the phone's language orders names (accents and case don't split the list): it is
+        // looked through by name. (Stored order is by last change.)
+        val collator = java.text.Collator.getInstance().apply { strength = java.text.Collator.SECONDARY }
+        filtered.sortedWith { a, b -> collator.compare(a.title, b.title) }
+            .map { vaultRepository.entryToVaultListEntry(it) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** How many entries the vault holds, whatever the search; null until they are in. */
+    val entryCount: StateFlow<Int?> = allDecryptedEntries
+        .map { it?.size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val recycleBinEntries: StateFlow<List<VaultListEntry>?> = isUnlocked
@@ -924,7 +933,10 @@ class VaultViewModel(
     fun copyToClipboard(context: android.content.Context, label: String, text: String) {
         // The clear is scheduled process-wide, so leaving this screen or locking doesn't cancel it.
         com.example.security.ClipboardClearScheduler.get(context).copy(label, text)
-        android.widget.Toast.makeText(context, "$label copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+        // Android 13 and later show their own "copied" notice: a second one from here would say it twice.
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            android.widget.Toast.makeText(context, "$label copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun lock() {
@@ -1515,6 +1527,23 @@ class VaultViewModel(
 
     suspend fun getEntryById(id: Int): VaultEntry? {
         return vaultRepository.getEntryById(id)
+    }
+
+    /**
+     * Copies the password of entry [id] from a list row. The list holds no secret, so the entry is read now, for
+     * this copy only. [onNoPassword] when there is none to copy (no password, unreadable, gone or locked meanwhile).
+     */
+    fun copyEntryPassword(context: android.content.Context, id: Int, onNoPassword: () -> Unit) {
+        viewModelScope.launch {
+            val password = try {
+                getEntryById(id)?.takeIf { !it.isDecryptionFailed }?.password
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (password.isNullOrEmpty()) onNoPassword() else copyToClipboard(context, "Password", password)
+        }
     }
 
     fun updateEntry(entry: VaultEntry) {

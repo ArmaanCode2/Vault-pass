@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -12,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -78,6 +76,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     val disableScreenshots by viewModel.settingsRepository.disableScreenshots.collectAsStateWithLifecycle(initialValue = true)
     
     val context = LocalContext.current
+    val showMessage = com.example.ui.rememberShowMessage()
     val scope = rememberCoroutineScope()
     
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
@@ -110,7 +109,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     var showExportFormatDialog by remember { mutableStateOf(false) }
     // Entries a TXT export can't hold exactly; non-null while the warning is shown.
     var txtInexactCount by remember { mutableStateOf<Int?>(null) }
-    // An export result with something to add (entries left out, file not checked): a toast shows two lines at most.
+    // An export result with something to add (entries left out, file not checked): a snackbar shows two lines at most.
     var exportNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingExportFormat by rememberExportFormat()
     
@@ -129,7 +128,8 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                 throw e
             } catch (e: Exception) {
                 if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Saving an appearance setting failed", e)
-                Toast.makeText(context, R.string.appearance_save_failed, Toast.LENGTH_SHORT).show()
+                // A toast: this is called from the Appearance dialog, which would cover a snackbar.
+                android.widget.Toast.makeText(context, R.string.appearance_save_failed, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -144,9 +144,9 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
             throw e
         } catch (e: OutOfMemoryError) {
             // A backup within the size limit can still unpack to more than the phone can parse at once.
-            Toast.makeText(context, R.string.import_file_too_large, Toast.LENGTH_LONG).show()
+            showMessage(context.getString(R.string.import_file_too_large))
         } catch (e: Exception) {
-            Toast.makeText(context, "Import parsing failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            showMessage(context.getString(R.string.msg_import_unreadable))
         }
     }
     
@@ -155,7 +155,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
         if (uri != null && !viewModel.isUnlocked.value) {
             // The picker stayed open past its grace period and the vault locked (F27).
             viewModel.clearExportPassword()
-            Toast.makeText(context, R.string.picker_vault_locked, Toast.LENGTH_LONG).show()
+            showMessage(context.getString(R.string.picker_vault_locked))
             return@rememberLauncherForActivityResult
         }
         if (com.example.BuildConfig.DEBUG) Log.d("VaultPass", "Export launcher returned URI: $uri")
@@ -181,19 +181,19 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                         // Only the .vpex file is encrypted; TXT and JSON are readable copies.
                         val done = if (pendingExportFormat == "vpex") "Secure export completed" else "Export completed"
                         if (notes.isEmpty()) {
-                            Toast.makeText(context, "$done\nSaved to: $fileName", Toast.LENGTH_LONG).show()
+                            showMessage("$done\nSaved to: $fileName")
                         } else {
                             exportNotice = done to "Saved to: $fileName\n\n" + notes.joinToString("\n")
                         }
                     }
                     is com.example.ui.ExportOutcome.Failed -> {
                         if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Exception during export data generation/write", outcome.error)
-                        val message = if (outcome.mayBeIncomplete) {
-                            "Export failed: ${outcome.error.message}\nThe file may be incomplete."
-                        } else {
-                            "Export failed: ${outcome.error.message}"
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        // The reason stays in the debug log: an exception's own text is no message for a user.
+                        showMessage(
+                            context.getString(
+                                if (outcome.mayBeIncomplete) R.string.msg_export_failed_incomplete else R.string.msg_export_failed
+                            )
+                        )
                     }
                 }
             }
@@ -203,7 +203,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         viewModel.setPerformingSystemOperation(false)
         if (uri != null && !viewModel.isUnlocked.value) {
-            Toast.makeText(context, R.string.picker_vault_locked, Toast.LENGTH_LONG).show()
+            showMessage(context.getString(R.string.picker_vault_locked))
             return@rememberLauncherForActivityResult
         }
         if (com.example.BuildConfig.DEBUG) Log.d("VaultPass", "Import launcher returned URI: $uri")
@@ -219,22 +219,22 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                         text?.let { content -> com.example.domain.exportimport.ImportFile.classify(content) }
                     }
                     when (importFile) {
-                        null -> Toast.makeText(context, R.string.import_file_too_large, Toast.LENGTH_LONG).show()
+                        null -> showMessage(context.getString(R.string.import_file_too_large))
                         is com.example.domain.exportimport.ImportFile.Plain -> processDecodedImport(importFile.text)
                         is com.example.domain.exportimport.ImportFile.Encrypted -> {
                             pendingImportBytes = importFile.bytes
                             showImportPasswordDialog = true
                         }
                         com.example.domain.exportimport.ImportFile.Unrecognized ->
-                            Toast.makeText(context, "Invalid backup file format", Toast.LENGTH_SHORT).show()
+                            showMessage(context.getString(R.string.msg_import_not_a_backup))
                     }
                 } catch (e: OutOfMemoryError) {
-                    Toast.makeText(context, R.string.import_file_too_large, Toast.LENGTH_LONG).show()
+                    showMessage(context.getString(R.string.import_file_too_large))
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Exception during import parsing", e)
-                    Toast.makeText(context, "Import failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                    showMessage(context.getString(R.string.msg_import_failed))
                 }
             }
         }
@@ -311,7 +311,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                     .padding(horizontal = 4.dp)
                                     .background(
                                         color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = MaterialTheme.shapes.small
                                     )
                                     .clickable { chooseExportFormat(formatKey) }
                                     .padding(vertical = 12.dp, horizontal = 12.dp),
@@ -356,7 +356,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                         } catch (e: Exception) {
                             viewModel.setPerformingSystemOperation(false)
                             viewModel.clearExportPassword()
-                            Toast.makeText(context, "Launch failed: ${e.message}", Toast.LENGTH_LONG).show()
+                            showMessage(context.getString(R.string.msg_picker_failed))
                         }
                     }
                 },
@@ -387,7 +387,8 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 closeImportDialog()
                                 processDecodedImport(jsonString)
                             } else {
-                                Toast.makeText(context, "Incorrect password or corrupted backup", Toast.LENGTH_SHORT).show()
+                                // A toast: the password dialog is still open and would cover a snackbar.
+                                android.widget.Toast.makeText(context, R.string.msg_import_wrong_password, android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -426,7 +427,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator()
                         Spacer(modifier = Modifier.width(16.dp))
-                        Text("Importing entries safely in the background...")
+                        Text(stringResource(R.string.settings_importing_entries_safely_in_the_background))
                     }
                 },
                 confirmButton = {}
@@ -436,7 +437,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
         if (previewEntries != null) {
             AlertDialog(
                 onDismissRequest = { previewEntries = null },
-                title = { Text("Import Preview") },
+                title = { Text(stringResource(R.string.settings_import_preview)) },
                 text = {
                     val total = previewEntries!!.size + invalidCount
                     Text("Found $total entries.\nValid entries: ${previewEntries!!.size}\nInvalid entries: $invalidCount\n\nProceed with import?")
@@ -450,16 +451,16 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 viewModel.setImporting(true)
                                 viewModel.addEntries(toImport)
                                 if (com.example.BuildConfig.DEBUG) Log.d("VaultPass", "Successfully imported ${toImport.size} entries")
-                                Toast.makeText(context, "Successfully imported ${toImport.size} entries", Toast.LENGTH_SHORT).show()
+                                showMessage(context.getString(R.string.msg_import_done, toImport.size))
                             } catch (e: Exception) {
                                 if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Exception during database import", e)
-                                Toast.makeText(context, "Failed to import entries: ${e.message}", Toast.LENGTH_SHORT).show()
+                                showMessage(context.getString(R.string.msg_import_entries_failed))
                             } finally {
                                 viewModel.setImporting(false)
                             }
                         }
                     }) {
-                        Text("Confirm")
+                        Text(stringResource(R.string.settings_confirm))
                     }
                 },
                 dismissButton = {
@@ -477,22 +478,8 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                 .systemBarsPadding()
         ) {
             // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            }
+            // A tab: it has no way back of its own.
+            AppTopBar(title = stringResource(R.string.settings_title), titleIcon = Icons.Default.Settings)
 
             Column(
                 modifier = Modifier
@@ -502,19 +489,15 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     .padding(horizontal = 20.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                // Intro Text
-                Column {
-                    Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Manage your vault preferences and security configurations.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                // Intro text (the title is in the top bar)
+                Text(stringResource(R.string.settings_manage_your_vault_preferences_and_security), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 // Appearance
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -564,7 +547,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     Text(stringResource(R.string.settings_security), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -587,15 +570,15 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                 when (canAuth) {
                                                     androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS -> { /* proceed */ }
                                                     androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> {
-                                                        android.widget.Toast.makeText(context, "This device does not have biometric hardware", android.widget.Toast.LENGTH_LONG).show()
+                                                        showMessage(context.getString(R.string.msg_biometric_no_hardware))
                                                         return@Switch
                                                     }
                                                     androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
-                                                        android.widget.Toast.makeText(context, "No biometrics enrolled. Please add a fingerprint or face in device Settings", android.widget.Toast.LENGTH_LONG).show()
+                                                        showMessage(context.getString(R.string.msg_biometric_none_enrolled))
                                                         return@Switch
                                                     }
                                                     else -> {
-                                                        android.widget.Toast.makeText(context, "Biometric authentication is not available", android.widget.Toast.LENGTH_LONG).show()
+                                                        showMessage(context.getString(R.string.msg_biometric_unavailable))
                                                         return@Switch
                                                     }
                                                 }
@@ -605,14 +588,14 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                 val fragmentActivity = context as? androidx.fragment.app.FragmentActivity
                                                 if (fragmentActivity == null) {
                                                     isBiometricEnabling = false
-                                                    android.widget.Toast.makeText(context, "Cannot show biometric prompt on this device", android.widget.Toast.LENGTH_SHORT).show()
+                                                    showMessage(context.getString(R.string.msg_biometric_no_prompt))
                                                     return@Switch
                                                 }
                                                 try {
                                                     val cipher = viewModel.prepareBiometricEnrollment()
                                                     if (cipher == null) {
                                                         isBiometricEnabling = false
-                                                        android.widget.Toast.makeText(context, "Failed to initialize biometric encryption", android.widget.Toast.LENGTH_SHORT).show()
+                                                        showMessage(context.getString(R.string.msg_biometric_init_failed))
                                                         return@Switch
                                                     }
                                                     
@@ -620,7 +603,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                     val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
                                                         .setTitle("Enable Biometric Unlock")
                                                         .setSubtitle("Authenticate to secure your vault")
-                                                        .setNegativeButtonText("Cancel")
+                                                        .setNegativeButtonText(context.getString(R.string.common_cancel))
                                                         .build()
                                                         
                                                     val biometricPrompt = androidx.biometric.BiometricPrompt(fragmentActivity, executor,
@@ -638,7 +621,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                                         if (com.example.BuildConfig.DEBUG) e.printStackTrace()
                                                                         withContext(kotlinx.coroutines.Dispatchers.Main) {
                                                                             isBiometricEnabling = false
-                                                                            android.widget.Toast.makeText(context, "Encryption failed: ${e.message ?: e.toString()}", android.widget.Toast.LENGTH_LONG).show()
+                                                                            showMessage(context.getString(R.string.msg_biometric_setup_failed))
                                                                         }
                                                                     }
                                                                 }
@@ -646,7 +629,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                             
                                                             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                                                                 isBiometricEnabling = false
-                                                                android.widget.Toast.makeText(context, "Auth error: $errString", android.widget.Toast.LENGTH_SHORT).show()
+                                                                showMessage(errString.toString())
                                                             }
                                                         })
                                                         
@@ -655,7 +638,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                 } catch (e: Exception) {
                                                     isBiometricEnabling = false
                                                     if (com.example.BuildConfig.DEBUG) e.printStackTrace()
-                                                    android.widget.Toast.makeText(context, "Biometric setup failed: ${e.message ?: e.toString()}", android.widget.Toast.LENGTH_LONG).show()
+                                                    showMessage(context.getString(R.string.msg_biometric_setup_failed))
                                                 }
                                             } else {
                                                 // F14: also deletes the wrapped vault key and the Keystore key.
@@ -702,7 +685,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                         .padding(horizontal = 4.dp)
                                                         .background(
                                                             color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
-                                                            shape = RoundedCornerShape(8.dp)
+                                                            shape = MaterialTheme.shapes.small
                                                         )
                                                         .clickable(
                                                             onClick = {
@@ -741,7 +724,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     Text(stringResource(R.string.settings_data_backup), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -781,7 +764,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                         importLauncher.launch(arrayOf("*/*"))
                                     } catch (e: Exception) {
                                         viewModel.setPerformingSystemOperation(false)
-                                        Toast.makeText(context, "Launch failed: ${e.message}", Toast.LENGTH_LONG).show()
+                                        showMessage(context.getString(R.string.msg_picker_failed))
                                     }
                                 }
                             )
@@ -794,7 +777,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     Text(stringResource(R.string.settings_sync), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -873,7 +856,7 @@ fun SettingsRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .background(iconBgColor, RoundedCornerShape(8.dp)),
+                    .background(iconBgColor, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(24.dp))

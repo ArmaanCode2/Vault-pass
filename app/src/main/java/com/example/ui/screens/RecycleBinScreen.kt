@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -45,22 +44,16 @@ fun RecycleBinScreen(viewModel: VaultViewModel, navController: NavController) {
                 .systemBarsPadding()
         ) {
             // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppTopBar(
+                title = stringResource(R.string.recycle_bin_title),
+                titleIcon = Icons.Default.DeleteOutline,
+                titleColor = MaterialTheme.colorScheme.error,
+                navigationIcon = {
+                    IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                    }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.recycle_bin_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-            }
+            )
 
             if (entries.isNullOrEmpty()) {
                 Column(
@@ -165,7 +158,7 @@ fun RecycleBinItem(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -200,7 +193,7 @@ fun RecycleBinItem(
                     onClick = onRestore,
                     modifier = Modifier
                         .size(40.dp)
-                        .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small)
                 ) {
                     Icon(Icons.Default.Restore, contentDescription = stringResource(R.string.recycle_bin_restore), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
@@ -209,7 +202,7 @@ fun RecycleBinItem(
                     onClick = onDelete,
                     modifier = Modifier
                         .size(40.dp)
-                        .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small)
                 ) {
                     Icon(Icons.Default.DeleteForever, contentDescription = stringResource(R.string.recycle_bin_permanent_delete), tint = MaterialTheme.colorScheme.error)
                 }

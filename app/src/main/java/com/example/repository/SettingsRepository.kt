@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.example.domain.security.SecurityStatsSummary
 
@@ -186,6 +187,25 @@ class SettingsRepository(
     }
 
     val themeMode: Flow<Int> = data.map { it[THEME_MODE] ?: 0 }
+
+    /** The stored theme, accent and text size ([themeMode], [accentColor], [fontSize]). */
+    data class Appearance(val themeMode: Int = 0, val accentColor: String = "BLUE", val fontSize: String = "DEFAULT")
+
+    /**
+     * The stored appearance for an activity's first frame: collected as flows only, the app opened in the default
+     * theme and switched to the chosen one a moment later. Read once and blocking, for at most [timeoutMs]; the
+     * defaults when it can't be read in that time.
+     */
+    fun appearanceForFirstFrame(timeoutMs: Long = 300L): Appearance = try {
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+                val prefs = data.first()
+                Appearance(prefs[THEME_MODE] ?: 0, prefs[ACCENT_COLOR] ?: "BLUE", prefs[FONT_SIZE] ?: "DEFAULT")
+            }
+        } ?: Appearance()
+    } catch (e: Exception) {
+        Appearance()
+    }
     suspend fun setThemeMode(mode: Int) {
         context.dataStore.edit { it[THEME_MODE] = mode }
     }

@@ -3,14 +3,12 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -51,6 +49,8 @@ import com.example.domain.models.ReservedFields
 import com.example.domain.security.Totp
 import com.example.domain.models.VaultEntry
 import com.example.ui.VaultViewModel
+import com.example.ui.theme.largeCard
+import com.example.ui.theme.secret
 import com.vaultpass.synccore.EntryLimits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -139,6 +139,7 @@ fun PasswordEntryScreen(
     }
 
     val context = LocalContext.current
+    val showMessage = com.example.ui.rememberShowMessage()
 
     LaunchedEffect(entryId) {
         if (entryId != null) {
@@ -147,7 +148,7 @@ fun PasswordEntryScreen(
                 // Gone or in the recycle bin: a blank form saved here would overwrite the stored entry.
                 // On the main thread: both need it, and the load may resume elsewhere in tests.
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                    Toast.makeText(context, R.string.entry_no_longer_available, Toast.LENGTH_SHORT).show()
+                    showMessage(context.getString(R.string.entry_no_longer_available))
                     navController.popBackStack()
                 }
                 return@LaunchedEffect
@@ -158,7 +159,7 @@ fun PasswordEntryScreen(
                 // again after the unlock. Unreadable: there is nothing to edit.
                 if (viewModel.isUnlocked.value) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                        Toast.makeText(context, R.string.entry_no_longer_available, Toast.LENGTH_SHORT).show()
+                        showMessage(context.getString(R.string.entry_no_longer_available))
                         navController.popBackStack()
                     }
                 }
@@ -353,36 +354,26 @@ fun PasswordEntryScreen(
                 .systemBarsPadding()
         ) {
             // Top App Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
-                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed {
-                    if (hasUnsavedChanges) showDiscardConfirm = true
-                    else navController.popBackStack()
-                    Unit
-                }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            AppTopBar(
+                title = stringResource(if (isEditing) R.string.entry_edit_title else R.string.entry_new_title),
+                navigationIcon = {
+                    // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
+                    IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed {
+                        if (hasUnsavedChanges) showDiscardConfirm = true
+                        else navController.popBackStack()
+                        Unit
+                    }) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close))
+                    }
+                },
+                actions = {
+                    TextButton(onClick = saveEntry, enabled = !hasErrors) {
+                        Icon(Icons.Default.Check, contentDescription = null)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.common_save), style = MaterialTheme.typography.titleMedium)
+                    }
                 }
-                Text(
-                    text = stringResource(if (isEditing) R.string.entry_edit_title else R.string.entry_new_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                TextButton(onClick = saveEntry, enabled = !hasErrors) {
-                    val tintColor = if (!hasErrors) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.5f)
-                    Icon(Icons.Default.Check, contentDescription = null, tint = tintColor)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.common_save), color = tintColor, style = MaterialTheme.typography.titleMedium)
-                }
-            }
+            )
 
             Column(
                 modifier = Modifier
@@ -405,7 +396,7 @@ fun PasswordEntryScreen(
                     categories.forEach { (catName, icon) ->
                         val isSelected = category == catName
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = MaterialTheme.shapes.largeCard,
                             color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                             border = if (!isSelected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
                             modifier = Modifier.clickable { category = catName }
@@ -425,7 +416,7 @@ fun PasswordEntryScreen(
                 // Core Details Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -487,7 +478,7 @@ fun PasswordEntryScreen(
                 // Credentials Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -566,7 +557,7 @@ fun PasswordEntryScreen(
                                     properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = MaterialTheme.shapes.large,
                                         color = MaterialTheme.colorScheme.surface,
                                         tonalElevation = 8.dp,
                                         shadowElevation = 8.dp,
@@ -595,7 +586,7 @@ fun PasswordEntryScreen(
                                                 ) {
                                                     Icon(
                                                         Icons.Default.Refresh,
-                                                        contentDescription = "Regenerate password",
+                                                        contentDescription = stringResource(R.string.entry_regenerate_password),
                                                         tint = MaterialTheme.colorScheme.primary,
                                                         modifier = Modifier.size(18.dp)
                                                     )
@@ -625,7 +616,7 @@ fun PasswordEntryScreen(
                                                 GeneratorToggleChip(
                                                     label = "A",
                                                     selected = genIncludeUpper,
-                                                    contentDescription = "Include uppercase letters",
+                                                    contentDescription = stringResource(R.string.entry_include_uppercase_letters),
                                                     onClick = {
                                                         if (!genIncludeUpper || activeSetsCount > 1) {
                                                             genIncludeUpper = !genIncludeUpper
@@ -636,7 +627,7 @@ fun PasswordEntryScreen(
                                                 GeneratorToggleChip(
                                                     label = "a",
                                                     selected = genIncludeLower,
-                                                    contentDescription = "Include lowercase letters",
+                                                    contentDescription = stringResource(R.string.entry_include_lowercase_letters),
                                                     onClick = {
                                                         if (!genIncludeLower || activeSetsCount > 1) {
                                                             genIncludeLower = !genIncludeLower
@@ -647,7 +638,7 @@ fun PasswordEntryScreen(
                                                 GeneratorToggleChip(
                                                     label = "1",
                                                     selected = genIncludeNumbers,
-                                                    contentDescription = "Include numbers",
+                                                    contentDescription = stringResource(R.string.entry_include_numbers),
                                                     onClick = {
                                                         if (!genIncludeNumbers || activeSetsCount > 1) {
                                                             genIncludeNumbers = !genIncludeNumbers
@@ -658,7 +649,7 @@ fun PasswordEntryScreen(
                                                 GeneratorToggleChip(
                                                     label = "@",
                                                     selected = genIncludeSymbols,
-                                                    contentDescription = "Include symbols",
+                                                    contentDescription = stringResource(R.string.entry_include_symbols),
                                                     onClick = {
                                                         if (!genIncludeSymbols || activeSetsCount > 1) {
                                                             genIncludeSymbols = !genIncludeSymbols
@@ -678,7 +669,7 @@ fun PasswordEntryScreen(
                 // Two-factor (TOTP) Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -743,7 +734,7 @@ fun PasswordEntryScreen(
                 // Meta & Notes Card
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -761,7 +752,6 @@ fun PasswordEntryScreen(
                             Switch(
                                 checked = isFavorite,
                                 onCheckedChange = { isFavorite = it },
-                                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primaryContainer)
                             )
                         }
                         
@@ -780,10 +770,10 @@ fun PasswordEntryScreen(
                                 colors = TextFieldDefaults.colors(
                                     focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    focusedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
                                     unfocusedIndicatorColor = Color.Transparent
                                 ),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = MaterialTheme.shapes.small
                             )
                         }
 
@@ -814,7 +804,7 @@ fun PasswordEntryScreen(
                                             trailingIcon = {
                                                 Icon(
                                                     Icons.Default.Close,
-                                                    contentDescription = "Remove tag",
+                                                    contentDescription = stringResource(R.string.entry_remove_tag),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -832,16 +822,16 @@ fun PasswordEntryScreen(
                                 TextField(
                                     value = newTagText,
                                     onValueChange = { newTagText = it },
-                                    placeholder = { Text("Add tag") },
+                                    placeholder = { Text(stringResource(R.string.entry_add_tag)) },
                                     modifier = Modifier.weight(1f),
                                     singleLine = true,
                                     colors = TextFieldDefaults.colors(
                                         focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        focusedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        focusedIndicatorColor = MaterialTheme.colorScheme.primary,
                                         unfocusedIndicatorColor = Color.Transparent
                                     ),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(
                                         onDone = {
@@ -874,7 +864,7 @@ fun PasswordEntryScreen(
                                         }
                                     }
                                 }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Add tag", tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.entry_add_tag), tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                             tagMessage?.let { message ->
@@ -904,14 +894,14 @@ fun PasswordEntryScreen(
                                                 mut[index] = field.copy(key = it)
                                                 customFields = mut
                                             },
-                                            placeholder = { Text("Key") },
+                                            placeholder = { Text(stringResource(R.string.entry_key)) },
                                             modifier = Modifier.weight(0.4f),
                                             isError = field.key.length > EntryLimits.CUSTOM_FIELD_KEY,
                                             colors = TextFieldDefaults.colors(
                                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                focusedIndicatorColor = MaterialTheme.colorScheme.primaryContainer, unfocusedIndicatorColor = Color.Transparent
+                                                focusedIndicatorColor = MaterialTheme.colorScheme.primary, unfocusedIndicatorColor = Color.Transparent
                                             ),
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = MaterialTheme.shapes.small,
                                             singleLine = true
                                         )
                                         TextField(
@@ -921,14 +911,14 @@ fun PasswordEntryScreen(
                                                 mut[index] = field.copy(value = it)
                                                 customFields = mut
                                             },
-                                            placeholder = { Text("Value") },
+                                            placeholder = { Text(stringResource(R.string.entry_value)) },
                                             modifier = Modifier.weight(0.6f),
                                             isError = field.value.length > EntryLimits.CUSTOM_FIELD_VALUE,
                                             colors = TextFieldDefaults.colors(
                                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                focusedIndicatorColor = MaterialTheme.colorScheme.primaryContainer, unfocusedIndicatorColor = Color.Transparent
+                                                focusedIndicatorColor = MaterialTheme.colorScheme.primary, unfocusedIndicatorColor = Color.Transparent
                                             ),
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = MaterialTheme.shapes.small,
                                             singleLine = true
                                         )
                                         IconButton(onClick = {
@@ -936,7 +926,7 @@ fun PasswordEntryScreen(
                                             mut.removeAt(index)
                                             customFields = mut
                                         }) {
-                                            Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
+                                            Icon(Icons.Default.RemoveCircleOutline, contentDescription = stringResource(R.string.common_remove), tint = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                     if (rowError != null) {
@@ -960,11 +950,11 @@ fun PasswordEntryScreen(
                             enabled = !customFieldsFull,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = MaterialTheme.shapes.small
                         ) {
                             Icon(Icons.Default.AddCircleOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Custom Field", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.entry_add_custom_field), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (customFieldsFull) {
                             Text(
@@ -1041,11 +1031,11 @@ fun PasswordEntryScreen(
     if (showSaveError) {
         AlertDialog(
             onDismissRequest = { showSaveError = false },
-            title = { Text("Save Failed") },
-            text = { Text("Could not save this entry. The vault may have been locked. Please unlock and try again.") },
+            title = { Text(stringResource(R.string.entry_save_failed)) },
+            text = { Text(stringResource(R.string.entry_could_not_save_this_entry_the)) },
             confirmButton = {
                 TextButton(onClick = { showSaveError = false }) {
-                    Text("OK")
+                    Text(stringResource(R.string.common_ok))
                 }
             }
         )
@@ -1090,6 +1080,8 @@ fun EntryTextField(
             value = value,
             onValueChange = onValueChange,
             placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge) },
+            // A password is typed and read in fixed-width letters.
+            textStyle = if (isPassword) MaterialTheme.typography.secret else androidx.compose.material3.LocalTextStyle.current,
             leadingIcon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
             trailingIcon = trailingIcon,
             visualTransformation = if (isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
@@ -1102,10 +1094,10 @@ fun EntryTextField(
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                focusedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                focusedIndicatorColor = MaterialTheme.colorScheme.primary,
                 unfocusedIndicatorColor = Color.Transparent
             ),
-            shape = RoundedCornerShape(8.dp)
+            shape = MaterialTheme.shapes.small
         )
     }
 }
@@ -1119,7 +1111,7 @@ private fun GeneratorToggleChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(
             1.dp,

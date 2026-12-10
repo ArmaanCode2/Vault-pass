@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -133,7 +132,7 @@ fun SetupScreen(viewModel: VaultViewModel) {
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.large,
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -156,8 +155,8 @@ fun SetupScreen(viewModel: VaultViewModel) {
                         placeholder = { Text(stringResource(R.string.lock_master_password_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), RoundedCornerShape(8.dp)),
-                        shape = RoundedCornerShape(8.dp),
+                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), MaterialTheme.shapes.small),
+                        shape = MaterialTheme.shapes.small,
                         singleLine = true,
                         colors = textFieldColors,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -182,8 +181,8 @@ fun SetupScreen(viewModel: VaultViewModel) {
                         placeholder = { Text(stringResource(R.string.setup_confirm_password_placeholder), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), RoundedCornerShape(8.dp)),
-                        shape = RoundedCornerShape(8.dp),
+                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.05f), MaterialTheme.shapes.small),
+                        shape = MaterialTheme.shapes.small,
                         singleLine = true,
                         colors = textFieldColors,
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -214,7 +213,7 @@ fun SetupScreen(viewModel: VaultViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                     ) {
                         if (isSettingUp) {

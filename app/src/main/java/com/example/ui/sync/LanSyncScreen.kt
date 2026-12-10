@@ -1,5 +1,7 @@
 package com.example.ui.sync
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Computer
@@ -110,12 +111,12 @@ fun LanSyncScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Device Sync") },
+                title = { Text(stringResource(R.string.sync_device_sync)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 },
@@ -123,7 +124,7 @@ fun LanSyncScreen(
                     IconButton(onClick = { viewModel.refreshDevices() }) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh devices"
+                            contentDescription = stringResource(R.string.sync_refresh_devices)
                         )
                     }
                 },
@@ -143,7 +144,7 @@ fun LanSyncScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
                 ),
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.large,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
@@ -163,24 +164,24 @@ fun LanSyncScreen(
                     Spacer(modifier = Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Pair New Device",
+                            text = stringResource(R.string.sync_pair_new_device),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Scan the QR code shown on VaultPass Desktop",
+                            text = stringResource(R.string.sync_scan_the_qr_code_shown_on),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Button(onClick = onNavigateToScanner) {
-                        Text("Scan QR")
+                        Text(stringResource(R.string.sync_scan_qr))
                     }
                 }
             }
 
             Text(
-                text = "PAIRED DEVICES",
+                text = stringResource(R.string.sync_paired_devices),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -203,13 +204,13 @@ fun LanSyncScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "No Paired Devices",
+                            text = stringResource(R.string.sync_no_paired_devices),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Tap 'Scan QR' above to pair with VaultPass on your computer over the local network.",
+                            text = stringResource(R.string.sync_tap_scan_qr_above_to_pair),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -239,7 +240,7 @@ fun LanSyncScreen(
         deviceToUnpair?.let { device ->
             AlertDialog(
                 onDismissRequest = { deviceToUnpair = null },
-                title = { Text("Forget Device") },
+                title = { Text(stringResource(R.string.sync_forget_device)) },
                 text = {
                     Text("Are you sure you want to unpair from ${device.deviceName}? You will need to scan a new QR code to sync with this device again.")
                 },
@@ -250,12 +251,12 @@ fun LanSyncScreen(
                             deviceToUnpair = null
                         }
                     ) {
-                        Text("Forget")
+                        Text(stringResource(R.string.sync_forget))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { deviceToUnpair = null }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             )
@@ -265,18 +266,18 @@ fun LanSyncScreen(
         pendingSyncRequest?.let { request ->
             AlertDialog(
                 onDismissRequest = { viewModel.declineIncomingSync(request) },
-                title = { Text("Incoming Sync Request") },
+                title = { Text(stringResource(R.string.sync_incoming_sync_request)) },
                 text = {
                     Text("${request.deviceName} would like to synchronize credentials with this device. Would you like to review changes?")
                 },
                 confirmButton = {
                     Button(onClick = { viewModel.acceptIncomingSync(request) }) {
-                        Text("Accept & Review")
+                        Text(stringResource(R.string.sync_accept_review))
                     }
                 },
                 dismissButton = {
                     OutlinedButton(onClick = { viewModel.declineIncomingSync(request) }) {
-                        Text("Decline")
+                        Text(stringResource(R.string.sync_decline))
                     }
                 }
             )
@@ -286,7 +287,7 @@ fun LanSyncScreen(
         pendingPlanApproval?.let { request ->
             AlertDialog(
                 onDismissRequest = { viewModel.declinePlan() },
-                title = { Text("Apply Changes To This Device?") },
+                title = { Text(stringResource(R.string.sync_apply_changes_to_this_device)) },
                 text = {
                     Column {
                         Text(request.sentence)
@@ -302,12 +303,12 @@ fun LanSyncScreen(
                 },
                 confirmButton = {
                     Button(onClick = { viewModel.approvePlan() }) {
-                        Text("Apply")
+                        Text(stringResource(R.string.sync_apply))
                     }
                 },
                 dismissButton = {
                     OutlinedButton(onClick = { viewModel.declinePlan() }) {
-                        Text("Decline")
+                        Text(stringResource(R.string.sync_decline))
                     }
                 }
             )
@@ -317,11 +318,11 @@ fun LanSyncScreen(
         successMessage?.let { message ->
             AlertDialog(
                 onDismissRequest = { viewModel.clearSuccess() },
-                title = { Text("Sync Complete") },
+                title = { Text(stringResource(R.string.sync_sync_complete)) },
                 text = { Text(message) },
                 confirmButton = {
                     Button(onClick = { viewModel.clearSuccess() }) {
-                        Text("Done")
+                        Text(stringResource(R.string.sync_done))
                     }
                 }
             )
@@ -331,7 +332,7 @@ fun LanSyncScreen(
         if (isSyncing) {
             AlertDialog(
                 onDismissRequest = { viewModel.cancelActiveSync() },
-                title = { Text("Synchronizing Vault") },
+                title = { Text(stringResource(R.string.sync_synchronizing_vault)) },
                 text = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -351,7 +352,7 @@ fun LanSyncScreen(
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { viewModel.cancelActiveSync() }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             )
@@ -396,7 +397,7 @@ fun PairedDeviceCard(
     onUnpair: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         ),
@@ -440,7 +441,7 @@ fun PairedDeviceCard(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(badgeColor)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
@@ -487,7 +488,7 @@ fun PairedDeviceCard(
                 IconButton(onClick = onUnpair) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Unpair device",
+                        contentDescription = stringResource(R.string.sync_unpair_device),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -502,7 +503,7 @@ fun PairedDeviceCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sync Now")
+                    Text(stringResource(R.string.sync_sync_now))
                 }
             }
         }

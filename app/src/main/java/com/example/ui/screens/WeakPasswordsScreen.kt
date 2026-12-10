@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Warning
@@ -24,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.example.R
 import com.example.ui.VaultViewModel
+import com.example.ui.theme.StatusColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +61,7 @@ fun WeakPasswordsScreen(viewModel: VaultViewModel, navController: NavController)
             if (entries.isEmpty()) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        Text("No weak passwords found! Great job.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.weak_no_weak_passwords_found_great_job), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -81,7 +81,7 @@ fun WeakPasswordsScreen(viewModel: VaultViewModel, navController: NavController)
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .clickable { navController.navigate("entry_details/${weakData.entry.id}") },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -91,7 +91,7 @@ fun WeakPasswordsScreen(viewModel: VaultViewModel, navController: NavController)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     Box(
-                                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.secondary),
+                                        modifier = Modifier.size(40.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.secondary),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         val initial = weakData.entry.title.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
@@ -104,10 +104,10 @@ fun WeakPasswordsScreen(viewModel: VaultViewModel, navController: NavController)
                                     }
                                 }
                                 
-                                val scoreColor = if (weakData.score <= 20) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+                                val scoreColor = if (weakData.score <= 20) MaterialTheme.colorScheme.error else StatusColors.fair
                                 Surface(
                                     color = scoreColor.copy(alpha = 0.1f),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
                                         "${weakData.score}/100", 
@@ -123,7 +123,7 @@ fun WeakPasswordsScreen(viewModel: VaultViewModel, navController: NavController)
                             HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            Text("Weakness Reasons:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.weak_weakness_reasons), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(4.dp))
                             
                             weakData.reasons.forEach { reason ->

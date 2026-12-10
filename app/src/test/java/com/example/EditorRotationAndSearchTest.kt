@@ -107,11 +107,10 @@ class EditorRotationAndSearchTest {
                 DashboardScreen(viewModel = viewModel, navController = rememberNavController())
             }
         }
-        // The dashboard's own list starts below its header; the search results start at the top.
+        // The search field is always at the top of the Vault tab.
         composeTestRule.waitUntil(5_000) {
-            composeTestRule.onAllNodesWithContentDescription("Search").fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodes(hasText("Search vault…").and(hasSetTextAction())).fetchSemanticsNodes().isNotEmpty()
         }
-        composeTestRule.onNodeWithContentDescription("Search").performClick()
 
         val searchField = composeTestRule.onNode(hasText("Search vault…").and(hasSetTextAction()))
         searchField.performTextInput("git")

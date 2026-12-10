@@ -36,6 +36,10 @@ val Typography =
     */
   )
 
+/** A password or other secret shown in clear: fixed-width, so l, I, 1 and O, 0 can be told apart. */
+val Typography.secret: TextStyle
+  get() = bodyLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = 0.sp)
+
 /**
  * This typography with every style's size, line height and letter spacing multiplied by [scale] (the app's
  * text size setting). All of the app's text uses these styles, dialogs included.

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -31,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.R
 import com.example.ui.VaultViewModel
+import com.example.ui.theme.largeCard
 import kotlinx.coroutines.launch
 
 @Composable
@@ -109,7 +109,7 @@ fun LockScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)),
-                shape = RoundedCornerShape(24.dp)
+                shape = MaterialTheme.shapes.largeCard
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp).fillMaxWidth(),
@@ -128,13 +128,13 @@ fun LockScreen(
                                 modifier = Modifier
                                     .size(96.dp)
                                     .background(MaterialTheme.colorScheme.surface, shape = CircleShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha=0.2f), CircleShape),
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Filled.Fingerprint,
                                     contentDescription = stringResource(R.string.lock_use_biometrics),
-                                    tint = MaterialTheme.colorScheme.primaryContainer,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(48.dp)
                                 )
                             }
@@ -175,7 +175,7 @@ fun LockScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         enabled = !isLockedOut,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done
@@ -184,7 +184,7 @@ fun LockScreen(
                             onDone = { performUnlock() }
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = Color.Transparent,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -216,7 +216,7 @@ fun LockScreen(
                         onClick = { performUnlock() },
                         enabled = canSubmit,
                         modifier = Modifier.fillMaxWidth().height(56.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer

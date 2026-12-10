@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
@@ -69,6 +68,7 @@ fun AutofillSetupSection(settingsRepository: com.example.repository.SettingsRepo
         return
     }
     val context = LocalContext.current
+    val showMessage = com.example.ui.rememberShowMessage()
     var refresh by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         refresh++
@@ -95,14 +95,14 @@ fun AutofillSetupSection(settingsRepository: com.example.repository.SettingsRepo
         trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
         onClick = {
             if (isAutofillEnabled) {
-                Toast.makeText(context, "VaultPass is already your Autofill provider!", Toast.LENGTH_SHORT).show()
+                showMessage(context.getString(R.string.msg_autofill_already_provider))
             } else {
                 val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
                 intent.data = android.net.Uri.parse("package:${context.packageName}")
                 try {
                     context.startActivity(intent)
                 } catch (e: Exception) {
-                    Toast.makeText(context, "Cannot open autofill settings", Toast.LENGTH_SHORT).show()
+                    showMessage(context.getString(R.string.msg_autofill_settings_failed))
                 }
             }
         }
@@ -134,7 +134,7 @@ fun AutofillSetupSection(settingsRepository: com.example.repository.SettingsRepo
                 try {
                     context.startActivity(ChromeAutofillSetup.settingsIntent(packageName))
                 } catch (e: Exception) {
-                    Toast.makeText(context, R.string.settings_autofill_chrome_open_failed, Toast.LENGTH_LONG).show()
+                    showMessage(context.getString(R.string.settings_autofill_chrome_open_failed))
                 }
             }
         )
@@ -187,6 +187,7 @@ private fun PasskeysRow(status: AutofillSetupStatus?) {
         return
     }
     val context = LocalContext.current
+    val showMessage = com.example.ui.rememberShowMessage()
     val enabled = status?.passkeysEnabled
     val color = when (enabled) {
         true -> EnabledGreen
@@ -211,7 +212,7 @@ private fun PasskeysRow(status: AutofillSetupStatus?) {
             try {
                 context.startActivity(intent)
             } catch (e: Exception) {
-                Toast.makeText(context, R.string.settings_passkeys_open_failed, Toast.LENGTH_LONG).show()
+                showMessage(context.getString(R.string.settings_passkeys_open_failed))
             }
         }
     )

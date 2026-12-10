@@ -6,12 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,6 +41,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import com.example.R
 import com.example.ui.VaultViewModel
+import com.example.ui.theme.largeCard
+import com.example.ui.theme.secret
 import com.example.util.WebsiteUrl
 import kotlinx.coroutines.launch
 
@@ -68,6 +68,7 @@ fun PasswordDetailsScreen(
     }
 
     val context = LocalContext.current
+    val showMessage = com.example.ui.rememberShowMessage()
     val coroutineScope = rememberCoroutineScope()
 
     if (isLoading) {
@@ -95,28 +96,23 @@ fun PasswordDetailsScreen(
                 .systemBarsPadding()
         ) {
             // Top App Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
-                IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                if (!entry.isDecryptionFailed) {
-                    IconButton(onClick = { navController.navigate("edit_entry/${entry.id}") }, enabled = !isSavingFavorite) {
-                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            // No title here: the entry's name is the heading right below.
+            AppTopBar(
+                title = "",
+                navigationIcon = {
+                    // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
+                    IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(48.dp))
+                },
+                actions = {
+                    if (!entry.isDecryptionFailed) {
+                        IconButton(onClick = { navController.navigate("edit_entry/${entry.id}") }, enabled = !isSavingFavorite) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit))
+                        }
+                    }
                 }
-            }
+            )
 
             // Main Content
             Column(
@@ -131,7 +127,7 @@ fun PasswordDetailsScreen(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = MaterialTheme.shapes.large
                     ) {
                         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error)
@@ -155,8 +151,8 @@ fun PasswordDetailsScreen(
                         Box(
                             modifier = Modifier
                                 .size(64.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), RoundedCornerShape(16.dp)),
+                                .background(MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large)
+                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.shapes.large),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -181,7 +177,7 @@ fun PasswordDetailsScreen(
                                 coroutineScope.launch {
                                     if (!viewModel.setFavorite(entry.id, favorite)) {
                                         loadedEntry = loadedEntry?.copy(isFavorite = !favorite)
-                                        Toast.makeText(context, R.string.details_favorite_failed, Toast.LENGTH_SHORT).show()
+                                        showMessage(context.getString(R.string.details_favorite_failed))
                                     }
                                     isSavingFavorite = false
                                 }
@@ -191,7 +187,7 @@ fun PasswordDetailsScreen(
                             Icon(
                                 if (entry.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                                 contentDescription = stringResource(R.string.common_favorite),
-                                tint = if (entry.isFavorite) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (entry.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -201,7 +197,7 @@ fun PasswordDetailsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)),
-                    shape = RoundedCornerShape(24.dp)
+                    shape = MaterialTheme.shapes.largeCard
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -254,7 +250,7 @@ fun PasswordDetailsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -293,7 +289,7 @@ fun PasswordDetailsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -371,7 +367,7 @@ fun PasswordDetailsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
                                 .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -389,10 +385,10 @@ fun PasswordDetailsScreen(
                                                 Intent(Intent.ACTION_VIEW, Uri.parse(browserUrl)).addCategory(Intent.CATEGORY_BROWSABLE)
                                             )
                                         } catch (e: ActivityNotFoundException) {
-                                            Toast.makeText(context, R.string.details_open_no_app, Toast.LENGTH_SHORT).show()
+                                            showMessage(context.getString(R.string.details_open_no_app))
                                         }
                                     },
-                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primaryContainer)
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                                 ) {
                                     Text(stringResource(R.string.details_open_website))
                                 }
@@ -424,7 +420,7 @@ fun PasswordDetailsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -464,7 +460,7 @@ fun PasswordDetailsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
                                 .padding(12.dp)
                                 .defaultMinSize(minHeight = 100.dp)
                         ) {
@@ -547,7 +543,7 @@ fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)),
-        shape = RoundedCornerShape(24.dp)
+        shape = MaterialTheme.shapes.largeCard
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -580,7 +576,7 @@ fun CredentialField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
                 .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -588,7 +584,16 @@ fun CredentialField(
             if (isPassword && !isRevealed) {
                 Text("••••••••••••••••", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             } else {
-                Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    value,
+                    style = if (isPassword) MaterialTheme.typography.secret else MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    // A revealed secret is shown whole, on as many lines as it needs: cut off after one line,
+                    // the end of a long password couldn't be read anywhere.
+                    maxLines = if (isPassword) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             
             Row(verticalAlignment = Alignment.CenterVertically) {

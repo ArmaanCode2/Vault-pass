@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
@@ -24,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.example.R
 import com.example.ui.VaultViewModel
+import com.example.ui.theme.StatusColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,7 +61,7 @@ fun ReusedPasswordsScreen(viewModel: VaultViewModel, navController: NavControlle
             if (groups.isEmpty()) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        Text("No reused passwords found! Excellent.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.reused_no_reused_passwords_found_excellent), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else {
@@ -80,7 +80,7 @@ fun ReusedPasswordsScreen(viewModel: VaultViewModel, navController: NavControlle
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Column {
                             // Header
@@ -98,10 +98,10 @@ fun ReusedPasswordsScreen(viewModel: VaultViewModel, navController: NavControlle
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
-                                val scoreColor = if (groupData.passwordScore <= 20) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+                                val scoreColor = if (groupData.passwordScore <= 20) MaterialTheme.colorScheme.error else StatusColors.fair
                                 Surface(
                                     color = scoreColor.copy(alpha = 0.1f),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = MaterialTheme.shapes.small
                                 ) {
                                     Text(
                                         "${groupData.passwordScore}/100", 

@@ -1,5 +1,7 @@
 package com.example.ui.sync
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -199,12 +201,12 @@ fun CameraQrScanScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Scan Pairing QR Code") },
+                title = { Text(stringResource(R.string.sync_scan_scan_pairing_qr_code)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 },
@@ -242,19 +244,19 @@ fun CameraQrScanScreen(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
                 ) {
                     Text(
-                        text = "Camera Permission Required",
+                        text = stringResource(R.string.sync_scan_camera_permission_required),
                         style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "VaultPass needs camera access to scan the desktop pairing QR code and establish a secure local network link.",
+                        text = stringResource(R.string.sync_scan_vaultpass_needs_camera_access_to_scan),
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(24.dp))
                     Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                        Text("Grant Camera Permission")
+                        Text(stringResource(R.string.sync_scan_grant_camera_permission))
                     }
                 }
             } else {
@@ -377,7 +379,7 @@ fun CameraQrScanScreen(
                         .padding(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     Text(
-                        text = "Point camera at Desktop pairing QR code",
+                        text = stringResource(R.string.sync_scan_point_camera_at_desktop_pairing_qr),
                         color = Color.White,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -388,7 +390,7 @@ fun CameraQrScanScreen(
             if (isConnectingOrWaiting) {
                 AlertDialog(
                     onDismissRequest = { /* Require explicit cancel */ },
-                    title = { Text("LAN Sync Pairing") },
+                    title = { Text(stringResource(R.string.sync_scan_lan_sync_pairing)) },
                     text = {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -417,7 +419,7 @@ fun CameraQrScanScreen(
                                 }
                             }
                         ) {
-                            Text("Cancel")
+                            Text(stringResource(R.string.common_cancel))
                         }
                     }
                 )

@@ -1,5 +1,7 @@
 package com.example.ui.sync
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -105,12 +106,12 @@ fun SyncReviewScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Review Synchronization") },
+                title = { Text(stringResource(R.string.sync_review_review_synchronization)) },
                 navigationIcon = {
                     IconButton(onClick = { showCancelDialog = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 },
@@ -129,7 +130,7 @@ fun SyncReviewScreen(
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                         if (diff.hasUnansweredConflicts) {
                             Text(
-                                text = "Choose what to keep for every conflict before applying.",
+                                text = stringResource(R.string.sync_review_choose_what_to_keep_for_every),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -141,7 +142,7 @@ fun SyncReviewScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             OutlinedButton(onClick = { showCancelDialog = true }) {
-                                Text("Cancel")
+                                Text(stringResource(R.string.common_cancel))
                             }
 
                             val changes = diff.plannedChanges
@@ -168,7 +169,7 @@ fun SyncReviewScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Devices are up to date (Finish)")
+                                    Text(stringResource(R.string.sync_review_devices_are_up_to_date_finish))
                                 } else {
                                     Text("Apply to both devices ($changes)")
                                 }
@@ -187,10 +188,10 @@ fun SyncReviewScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No differences to display", style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.sync_review_no_differences_to_display), style = MaterialTheme.typography.bodyLarge)
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(onClick = onNavigateBack) {
-                        Text("Return to Sync")
+                        Text(stringResource(R.string.sync_review_return_to_sync))
                     }
                 }
             }
@@ -205,7 +206,7 @@ fun SyncReviewScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                     ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp)
@@ -250,7 +251,7 @@ fun SyncReviewScreen(
                 }
 
                 Text(
-                    text = "Both devices end up the same: pick what to keep for each entry.",
+                    text = stringResource(R.string.sync_review_both_devices_end_up_the_same),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -284,9 +285,9 @@ fun SyncReviewScreen(
         if (showCancelDialog) {
             AlertDialog(
                 onDismissRequest = { showCancelDialog = false },
-                title = { Text("Cancel Synchronization") },
+                title = { Text(stringResource(R.string.sync_review_cancel_synchronization)) },
                 text = {
-                    Text("Cancel synchronization? Neither device will be changed.")
+                    Text(stringResource(R.string.sync_review_cancel_synchronization_neither_device_will_be))
                 },
                 confirmButton = {
                     Button(
@@ -296,12 +297,12 @@ fun SyncReviewScreen(
                             onNavigateBack()
                         }
                     ) {
-                        Text("Yes, Cancel")
+                        Text(stringResource(R.string.sync_review_yes_cancel))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showCancelDialog = false }) {
-                        Text("Continue Review")
+                        Text(stringResource(R.string.sync_review_continue_review))
                     }
                 }
             )
@@ -326,9 +327,9 @@ fun SummaryBadge(count: Int, label: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .background(color.copy(alpha = 0.15f))
-                .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                .border(1.dp, color.copy(alpha = 0.4f), MaterialTheme.shapes.medium)
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Text(
@@ -361,7 +362,7 @@ fun DiffItemCard(
     val unanswered = item.needsChoice && !item.answered
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
         ),
@@ -405,14 +406,14 @@ fun DiffItemCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(MaterialTheme.colorScheme.primaryContainer)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "Edited",
+                            text = stringResource(R.string.sync_review_edited),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -428,7 +429,7 @@ fun DiffItemCard(
 
             if (unanswered) {
                 Text(
-                    text = "Changed on both devices: choose one.",
+                    text = stringResource(R.string.sync_review_changed_on_both_devices_choose_one),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.Bold
@@ -490,7 +491,7 @@ fun DiffItemCard(
                         if (item.outcome != ItemOutcome.DELETE_BOTH) {
                             AssistChip(
                                 onClick = onEdit,
-                                label = { Text("Edit Entry") },
+                                label = { Text(stringResource(R.string.entry_edit_title)) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
@@ -529,7 +530,7 @@ fun CategoryBadge(category: EntrySyncCategory) {
 
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(bgColor)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
@@ -549,7 +550,7 @@ fun FieldDiffRow(diff: com.example.domain.sync.diff.FieldDiff) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(
                 if (isModified) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f)
                 else Color.Transparent
@@ -613,7 +614,7 @@ fun InlineEditEntryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit Entry Before Merge") },
+        title = { Text(stringResource(R.string.sync_review_edit_entry_before_merge)) },
         text = {
             Column(
                 modifier = Modifier
@@ -624,7 +625,7 @@ fun InlineEditEntryDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Title") },
+                    label = { Text(stringResource(R.string.common_title)) },
                     singleLine = true,
                     isError = title.length > EntryLimits.TITLE,
                     supportingText = limitMessage(title, EntryLimits.TITLE),
@@ -633,7 +634,7 @@ fun InlineEditEntryDialog(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Username") },
+                    label = { Text(stringResource(R.string.common_username)) },
                     singleLine = true,
                     isError = username.length > EntryLimits.USERNAME,
                     supportingText = limitMessage(username, EntryLimits.USERNAME),
@@ -642,7 +643,7 @@ fun InlineEditEntryDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Password") },
+                    label = { Text(stringResource(R.string.common_password)) },
                     singleLine = true,
                     isError = password.length > EntryLimits.PASSWORD,
                     supportingText = limitMessage(password, EntryLimits.PASSWORD),
@@ -660,7 +661,7 @@ fun InlineEditEntryDialog(
                 OutlinedTextField(
                     value = website,
                     onValueChange = { website = it },
-                    label = { Text("Website") },
+                    label = { Text(stringResource(R.string.sync_review_website)) },
                     singleLine = true,
                     isError = website.length > EntryLimits.WEBSITE,
                     supportingText = limitMessage(website, EntryLimits.WEBSITE),
@@ -669,7 +670,7 @@ fun InlineEditEntryDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes") },
+                    label = { Text(stringResource(R.string.sync_review_notes)) },
                     maxLines = 3,
                     isError = notes.length > EntryLimits.NOTES,
                     supportingText = limitMessage(notes, EntryLimits.NOTES),
@@ -678,7 +679,7 @@ fun InlineEditEntryDialog(
                 OutlinedTextField(
                     value = category,
                     onValueChange = { category = it },
-                    label = { Text("Category") },
+                    label = { Text(stringResource(R.string.sync_review_category)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -700,12 +701,12 @@ fun InlineEditEntryDialog(
                 },
                 enabled = withinLimits
             ) {
-                Text("Save Changes")
+                Text(stringResource(R.string.sync_review_save_changes))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )

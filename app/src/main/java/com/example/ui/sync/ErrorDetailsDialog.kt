@@ -1,5 +1,7 @@
 package com.example.ui.sync
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -70,7 +71,7 @@ fun ErrorDetailsDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
         ) {
@@ -86,13 +87,13 @@ fun ErrorDetailsDialog(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Error Occurred",
+                            text = stringResource(R.string.sync_error_error_occurred),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Try again, or restart VaultPass and try again. Don't uninstall VaultPass or clear its data: that would delete your vault. If it keeps failing, ask for help at https://github.com/ArmaanCode2/Vault-pass/issues",
+                            text = stringResource(R.string.sync_error_try_again_or_restart_vaultpass_and),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -106,9 +107,9 @@ fun ErrorDetailsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(MaterialTheme.shapes.small)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
                         .padding(10.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
@@ -134,17 +135,17 @@ fun ErrorDetailsDialog(
                             clipboard.setPrimaryClip(ClipData.newPlainText("VaultPass Error", fullCopyText))
                             Toast.makeText(context, "Error details copied to clipboard", Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(8.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy Error")
+                        Text(stringResource(R.string.sync_error_copy_error))
                     }
                     if (actionLabel != null && onAction != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedButton(
                             onClick = onAction,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = MaterialTheme.shapes.small
                         ) {
                             Text(actionLabel)
                         }
@@ -152,9 +153,9 @@ fun ErrorDetailsDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = MaterialTheme.shapes.small
                     ) {
-                        Text("Close")
+                        Text(stringResource(R.string.common_close))
                     }
                 }
             }

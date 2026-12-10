@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StatusColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +51,7 @@ fun SecurityScoreCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp)
+        shape = MaterialTheme.shapes.large
     ) {
         Row(
             modifier = Modifier
@@ -118,7 +119,7 @@ fun ScoreCountsRow(
     ) {
         ScoreCount(total, stringResource(R.string.dashboard_stat_total), MaterialTheme.colorScheme.primary, onTotalClick, Modifier.weight(1f))
         ScoreCount(weak, stringResource(R.string.dashboard_stat_weak), MaterialTheme.colorScheme.error.takeIf { weak > 0 }, onWeakClick, Modifier.weight(1f))
-        ScoreCount(reused, stringResource(R.string.dashboard_stat_reused), MaterialTheme.colorScheme.tertiary.takeIf { reused > 0 }, onReusedClick, Modifier.weight(1f))
+        ScoreCount(reused, stringResource(R.string.dashboard_stat_reused), StatusColors.fair.takeIf { reused > 0 }, onReusedClick, Modifier.weight(1f))
     }
 }
 
@@ -126,7 +127,7 @@ fun ScoreCountsRow(
 private fun ScoreCount(count: Int, label: String, color: Color?, onClick: () -> Unit, modifier: Modifier) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -169,7 +170,7 @@ fun StrengthDistribution(total: Int, strong: Int, medium: Int, weak: Int) {
             Text("$strong (${(strongPct * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(modifier = Modifier.height(4.dp))
-        LinearProgressIndicator(progress = { strongPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+        LinearProgressIndicator(progress = { strongPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = StatusColors.good, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
         Spacer(modifier = Modifier.height(12.dp))
 
         // Medium
@@ -178,7 +179,7 @@ fun StrengthDistribution(total: Int, strong: Int, medium: Int, weak: Int) {
             Text("$medium (${(mediumPct * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(modifier = Modifier.height(4.dp))
-        LinearProgressIndicator(progress = { mediumPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = MaterialTheme.colorScheme.tertiary, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+        LinearProgressIndicator(progress = { mediumPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = StatusColors.fair, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
         Spacer(modifier = Modifier.height(12.dp))
 
         // Weak

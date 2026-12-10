@@ -92,9 +92,11 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            val themeMode by viewModel.settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = 0)
-            val accentColorName by viewModel.settingsRepository.accentColor.collectAsStateWithLifecycle(initialValue = "BLUE")
-            val fontSizeName by viewModel.settingsRepository.fontSize.collectAsStateWithLifecycle(initialValue = "DEFAULT")
+            // The stored appearance from the first frame on (not the defaults until the settings arrive).
+            val firstAppearance = androidx.compose.runtime.remember { viewModel.settingsRepository.appearanceForFirstFrame() }
+            val themeMode by viewModel.settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = firstAppearance.themeMode)
+            val accentColorName by viewModel.settingsRepository.accentColor.collectAsStateWithLifecycle(initialValue = firstAppearance.accentColor)
+            val fontSizeName by viewModel.settingsRepository.fontSize.collectAsStateWithLifecycle(initialValue = firstAppearance.fontSize)
 
             val isDarkTheme = when (themeMode) {
                 1 -> false

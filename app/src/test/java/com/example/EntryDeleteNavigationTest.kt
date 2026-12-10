@@ -148,7 +148,12 @@ class EntryDeleteNavigationTest {
 
         for (route in listOf("entry_details/${entry.id}", "edit_entry/${entry.id}")) {
             navigate(route)
-            composeTestRule.waitUntil(5_000) { navController.currentBackStackEntry?.destination?.route == "dashboard" }
+            composeTestRule.waitUntil(5_000) {
+                // The screen pops itself from a coroutine on the main thread: let its queued work run, or this
+                // only passes when something else happens to idle the main thread in time.
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                navController.currentBackStackEntry?.destination?.route == "dashboard"
+            }
             assertEquals(listOf("dashboard"), backStack())
         }
         assertTrue("Still in the recycle bin", runBlocking { dao.getEntryById(entry.id)!!.isDeleted })

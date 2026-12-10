@@ -643,7 +643,8 @@ class VaultRepository(
             isFavorite = entry.isFavorite,
             isDecryptionFailed = entry.isDecryptionFailed,
             isDeleted = entry.isDeleted,
-            deletedAt = entry.deletedAt
+            deletedAt = entry.deletedAt,
+            hasPassword = !entry.isDecryptionFailed && entry.password.isNotEmpty()
         )
     }
 

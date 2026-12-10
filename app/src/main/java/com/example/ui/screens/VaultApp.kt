@@ -1,8 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -42,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.VaultViewModel
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 @Composable
 fun VaultApp(
@@ -111,18 +119,78 @@ fun VaultApp(
         }
         rememberUpdateController()?.let { UpdateDialogHost(it) }
         val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentRoute = navBackStackEntry?.destination?.route?.substringBefore("/")
-        val showBottomNav = currentRoute in listOf("dashboard", "security", "generator", "settings")
+        // The state above is empty for the first frame after an unlock or a rotation: the controller's own
+        // entry stands in, and with no entry at all the app is about to open its first tab. Otherwise the
+        // bottom bar would slide in again every time.
+        val currentRoute = (navBackStackEntry ?: navController.currentBackStackEntry)?.destination?.route?.substringBefore("/")
+        val showBottomNav = currentRoute == null || currentRoute in TAB_ROUTES
+        // A new screen comes in from the end side: the right in left-to-right languages, the left in the others.
+        val slideSign = if (androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1
         
+        // Short messages from any screen show here as a snackbar, above the navigation bar.
+        val snackbarHostState = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+        val messageScope = androidx.compose.runtime.rememberCoroutineScope()
+        val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        val showMessage: (String) -> Unit = androidx.compose.runtime.remember(snackbarHostState, messageScope) {
+            { message ->
+                if (viewModel.isUnlocked.value) {
+                    messageScope.launch {
+                        // The newest message replaces the one showing: a queue of old ones would say stale things.
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(message)
+                    }
+                } else {
+                    // The vault locked meanwhile: these screens (and this snackbar) are about to leave, so the
+                    // message ("the vault locked before the file was chosen") goes out as a toast.
+                    android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_LONG).show()
+                }
+                Unit
+            }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(com.example.ui.LocalShowMessage provides showMessage) {
         Scaffold(
+            // Above the keyboard when it is open (the search field), not behind it.
+            snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState, modifier = Modifier.imePadding()) },
             bottomBar = {
-                if (showBottomNav) {
+                // Slides away and back with the screen change, so the content doesn't jump by the bar's height.
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showBottomNav,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(NAV_MS)) +
+                        androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(NAV_MS)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(NAV_MS)) +
+                        androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(NAV_MS))
+                ) {
                     VaultBottomNavigation(navController = navController, currentRoute = currentRoute)
                 }
             }
         ) { paddingValues ->
-            Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
-                NavHost(navController = navController, startDestination = "dashboard") {
+            // The system bars' space is given out here, once: marked as used, so the screens inside (their own
+            // top bars and systemBarsPadding) don't add it a second time.
+            Box(modifier = Modifier.padding(paddingValues).consumeWindowInsets(paddingValues).fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = "dashboard",
+                    // Short Material transitions in place of the library's long cross-fade: tabs fade through
+                    // each other, a screen opened from another slides in along the reading direction and back
+                    // out again. With "Remove animations" on in Android's settings they don't run at all (the
+                    // system's animation scale applies to them).
+                    enterTransition = {
+                        if (isTabSwitch()) fadeIn(tween(NAV_MS, delayMillis = NAV_FADE_OUT_MS))
+                        else slideInHorizontally(tween(NAV_MS)) { slideSign * it / NAV_SLIDE_PART } + fadeIn(tween(NAV_MS))
+                    },
+                    exitTransition = {
+                        if (isTabSwitch()) fadeOut(tween(NAV_FADE_OUT_MS))
+                        else slideOutHorizontally(tween(NAV_MS)) { -slideSign * it / NAV_SLIDE_PART } + fadeOut(tween(NAV_FADE_OUT_MS))
+                    },
+                    popEnterTransition = {
+                        if (isTabSwitch()) fadeIn(tween(NAV_MS, delayMillis = NAV_FADE_OUT_MS))
+                        else slideInHorizontally(tween(NAV_MS)) { -slideSign * it / NAV_SLIDE_PART } + fadeIn(tween(NAV_MS))
+                    },
+                    popExitTransition = {
+                        if (isTabSwitch()) fadeOut(tween(NAV_FADE_OUT_MS))
+                        else slideOutHorizontally(tween(NAV_MS)) { slideSign * it / NAV_SLIDE_PART } + fadeOut(tween(NAV_FADE_OUT_MS))
+                    }
+                ) {
                     composable("dashboard") {
                         DashboardScreen(viewModel, navController)
                     }
@@ -228,8 +296,20 @@ fun VaultApp(
                 }
             }
         }
+        } // LocalShowMessage
     }
 }
+
+// Screen changes: how long the incoming screen takes, how fast the outgoing one fades, and how far a screen
+// slides (a part of the width).
+private const val NAV_MS = 220
+private const val NAV_FADE_OUT_MS = 90
+private const val NAV_SLIDE_PART = 8
+private val TAB_ROUTES = setOf("dashboard", "security", "generator", "settings")
+
+/** From one bottom-bar tab to another (they sit side by side: neither is "in front"). */
+private fun androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.destination.route in TAB_ROUTES && targetState.destination.route in TAB_ROUTES
 
 @Composable
 private fun VaultUnreadableScreen(onRetry: () -> Unit) {
@@ -286,8 +366,8 @@ fun VaultBottomNavigation(navController: NavController, currentRoute: String?) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.Lock, contentDescription = "Vault") },
-            label = { Text("Vault") }
+            icon = { Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.nav_vault)) },
+            label = { Text(stringResource(R.string.nav_vault)) }
         )
         NavigationBarItem(
             selected = currentRoute == "security",
@@ -298,8 +378,8 @@ fun VaultBottomNavigation(navController: NavController, currentRoute: String?) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.Shield, contentDescription = "Security") },
-            label = { Text("Security") }
+            icon = { Icon(Icons.Default.Shield, contentDescription = stringResource(R.string.nav_security)) },
+            label = { Text(stringResource(R.string.nav_security)) }
         )
         NavigationBarItem(
             selected = currentRoute == "generator",
@@ -310,8 +390,8 @@ fun VaultBottomNavigation(navController: NavController, currentRoute: String?) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.VpnKey, contentDescription = "Generator") },
-            label = { Text("Generator") }
+            icon = { Icon(Icons.Default.VpnKey, contentDescription = stringResource(R.string.nav_generator)) },
+            label = { Text(stringResource(R.string.nav_generator)) }
         )
         NavigationBarItem(
             selected = currentRoute == "settings",
@@ -322,8 +402,8 @@ fun VaultBottomNavigation(navController: NavController, currentRoute: String?) {
                     restoreState = true
                 }
             },
-            icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-            label = { Text("Settings") }
+            icon = { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title)) },
+            label = { Text(stringResource(R.string.settings_title)) }
         )
     }
 }
