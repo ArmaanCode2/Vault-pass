@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
@@ -31,6 +33,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -96,9 +101,12 @@ fun PasswordDetailsScreen(
                 .systemBarsPadding()
         ) {
             // Top App Bar
-            // No title here: the entry's name is the heading right below.
+            var menuOpen by remember { mutableStateOf(false) }
+            // The entry's name is the title; favourite and edit are one tap away, delete sits in the menu.
+            var titleCutOff by remember { mutableStateOf(false) }
             AppTopBar(
-                title = "",
+                title = entry.title,
+                onTitleCutOff = { titleCutOff = it },
                 navigationIcon = {
                     // Only while this screen is the settled top one: a second tap on the way out popped the next screen too.
                     IconButton(onClick = androidx.lifecycle.compose.dropUnlessResumed { navController.popBackStack() }) {
@@ -107,8 +115,45 @@ fun PasswordDetailsScreen(
                 },
                 actions = {
                     if (!entry.isDecryptionFailed) {
+                        IconButton(
+                            onClick = {
+                                // Shown at once; put back if it wasn't saved (e.g. the vault locked).
+                                val favorite = !entry.isFavorite
+                                loadedEntry = entry.copy(isFavorite = favorite)
+                                isSavingFavorite = true
+                                coroutineScope.launch {
+                                    if (!viewModel.setFavorite(entry.id, favorite)) {
+                                        loadedEntry = loadedEntry?.copy(isFavorite = !favorite)
+                                        showMessage(context.getString(R.string.details_favorite_failed))
+                                    }
+                                    isSavingFavorite = false
+                                }
+                            },
+                            enabled = !isSavingFavorite
+                        ) {
+                            Icon(
+                                if (entry.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = stringResource(R.string.common_favorite),
+                                tint = if (entry.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(onClick = { navController.navigate("edit_entry/${entry.id}") }, enabled = !isSavingFavorite) {
                             Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit))
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.details_more_options))
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    menuOpen = false
+                                    showDeleteConfirm = true
+                                }
+                            )
                         }
                     }
                 }
@@ -141,56 +186,19 @@ fun PasswordDetailsScreen(
                     }
                 }
 
-                // Header Section
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.large)
-                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), MaterialTheme.shapes.large),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = entry.title.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Column {
-                            Text(entry.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                            Text(entry.category, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (!entry.isDecryptionFailed) {
-                        IconButton(
-                            onClick = {
-                                // Shown at once; put back if it wasn't saved (e.g. the vault locked).
-                                val favorite = !entry.isFavorite
-                                loadedEntry = entry.copy(isFavorite = favorite)
-                                isSavingFavorite = true
-                                coroutineScope.launch {
-                                    if (!viewModel.setFavorite(entry.id, favorite)) {
-                                        loadedEntry = loadedEntry?.copy(isFavorite = !favorite)
-                                        showMessage(context.getString(R.string.details_favorite_failed))
-                                    }
-                                    isSavingFavorite = false
-                                }
-                            },
-                            enabled = !isSavingFavorite
-                        ) {
-                            Icon(
-                                if (entry.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = stringResource(R.string.common_favorite),
-                                tint = if (entry.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                // The name is in the top bar. One too long for it is shown whole here: nowhere else could it be read.
+                if (titleCutOff) {
+                    Text(
+                        entry.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        // For the eye only: a screen reader already reads the whole name from the top bar.
+                        modifier = Modifier.testTag(FULL_TITLE_TAG).clearAndSetSemantics {}
+                    )
+                }
+                // What is left of the old heading is the category.
+                if (entry.category.isNotBlank()) {
+                    Text(entry.category, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
                 // Credential Card
@@ -250,7 +258,12 @@ fun PasswordDetailsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.surface)
+                                // Tapping the row copies the code, like the rows above it.
+                                .clickable(onClickLabel = stringResource(R.string.details_totp_copy)) {
+                                    viewModel.copyToClipboard(context, "2FA code", code)
+                                }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -469,49 +482,9 @@ fun PasswordDetailsScreen(
                     }
                 }
                 
-                Spacer(modifier = Modifier.height(100.dp))
             }
         }
         
-        // Persistent Footer Actions
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface.copy(alpha=0.9f))
-                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha=0.1f))
-                .padding(16.dp)
-                .navigationBarsPadding()
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { showDeleteConfirm = true },
-                    modifier = Modifier.weight(1f).height(48.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.titleMedium)
-                }
-                
-                if (!entry.isDecryptionFailed) {
-                    Button(
-                        onClick = { navController.navigate("edit_entry/${entry.id}") },
-                        enabled = !isSavingFavorite,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.entry_edit_title), style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-        }
     }
 
     if (showDeleteConfirm) {
@@ -537,6 +510,9 @@ fun PasswordDetailsScreen(
         )
     }
 }
+
+/** Test tag of the entry name shown whole below the top bar when it doesn't fit there. */
+const val FULL_TITLE_TAG = "details_full_title"
 
 @Composable
 fun SectionCard(title: String, content: @Composable () -> Unit) {
@@ -564,6 +540,8 @@ fun CredentialField(
     initiallyRevealed: Boolean = false
 ) {
     var isRevealed by remember { mutableStateOf(initiallyRevealed) }
+    // Names the field ("Copy Username"); a custom field without a name is just "Copy".
+    val copyLabel = if (label.isBlank()) stringResource(R.string.common_copy) else stringResource(R.string.details_copy_field, label)
     
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
@@ -576,7 +554,10 @@ fun CredentialField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small)
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surface)
+                // The whole row copies its value: the small copy button is no longer the only way.
+                .clickable(onClickLabel = copyLabel, onClick = onCopy)
                 .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -603,7 +584,7 @@ fun CredentialField(
                     }
                 }
                 IconButton(onClick = onCopy) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.common_copy), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Default.ContentCopy, contentDescription = copyLabel, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

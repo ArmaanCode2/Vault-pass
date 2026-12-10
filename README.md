@@ -90,7 +90,7 @@ VaultPass stores your passwords in an encrypted database on your phone. It works
 - Encrypted `.vpex` backups protected by a password you choose
 - Readable TXT and JSON exports, which also contain 2FA setup keys and passkey private keys in the clear
 - Import from VPEX, JSON or TXT
-- Backups made with 2.7.1 can't be opened by VaultPass 2.6.x or by VaultPass Desktop 1.1.0 and older
+- Backups made with 2.7.2 can't be opened by VaultPass 2.6.x or by VaultPass Desktop 1.1.0 and older
 
 ### Appearance
 
@@ -110,7 +110,7 @@ Download the APK from the [latest release](https://github.com/ArmaanCode2/Vault-
 
 - The [download page](https://armaancode2.github.io/Vault-pass/website/download.html) shows the SHA-256 that GitHub publishes for the latest APK, with a VirusTotal lookup for that hash.
 - The v2.6.3 APK was scanned with VirusTotal: [VirusTotal report](https://www.virustotal.com/gui/file/36cade08a69950b7f5b13f0144476f1c73e1b12dbd28bf0de7346acacf8372d9?nocache=1).
-- From 2.7.1, releases are signed with the release key below. Check a downloaded APK with `apksigner` from the Android SDK build-tools:
+- From 2.7.2, releases are signed with the release key below. Check a downloaded APK with `apksigner` from the Android SDK build-tools:
 
   ```sh
   apksigner verify --print-certs <path-to-apk>
@@ -127,11 +127,11 @@ Download the APK from the [latest release](https://github.com/ArmaanCode2/Vault-
 > [!IMPORTANT]
 > If you can't unlock VaultPass 2.6.x, do not uninstall it: uninstalling deletes the vault. Open a [GitHub issue](https://github.com/ArmaanCode2/Vault-pass/issues) first.
 
-2.7.1 is the first build signed with the release key, so Android won't install it over 2.6.x.
+2.7.2 is the first build signed with the release key, so Android won't install it over 2.6.x.
 
 1. Export a backup from VaultPass 2.6.x.
 2. Uninstall 2.6.x.
-3. Install 2.7.1 and import the backup.
+3. Install 2.7.2 and import the backup.
 4. Turn biometric unlock on again in Settings.
 5. Link your apps for autofill, once each, with "Search VaultPass…".
 6. To sync with VaultPass Desktop, install version 1.1.0 or newer and pair the phone.

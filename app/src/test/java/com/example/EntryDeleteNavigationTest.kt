@@ -100,6 +100,12 @@ class EntryDeleteNavigationTest {
         composeTestRule.waitUntil(5_000) { composeTestRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    private fun waitForDescription(description: String) {
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     private fun waitUntilBinned(id: Int) {
         composeTestRule.waitUntil(5_000) { runBlocking { dao.getEntryById(id)?.isDeleted == true } }
     }
@@ -109,8 +115,8 @@ class EntryDeleteNavigationTest {
         val entry = insertEntry()
         showGraph()
         navigate("entry_details/${entry.id}")
-        waitForText("Edit Entry")
-        composeTestRule.onNodeWithText("Edit Entry").performClick()
+        waitForDescription("Edit")
+        composeTestRule.onNodeWithContentDescription("Edit").performClick()
         waitForText("Delete Entry")
         assertEquals(listOf("dashboard", ENTRY_DETAILS_ROUTE, "edit_entry/{entryId}"), backStack())
 
@@ -164,8 +170,10 @@ class EntryDeleteNavigationTest {
         val entry = insertEntry()
         showGraph()
         navigate("entry_details/${entry.id}")
-        waitForText("Edit Entry")
+        waitForDescription("More options")
 
+        // Delete sits in the top bar's menu, and still asks first.
+        composeTestRule.onNodeWithContentDescription("More options").performClick()
         composeTestRule.onNodeWithText("Delete").performClick()
         composeTestRule.onNodeWithText("Delete Entry").assertExists()
         composeTestRule.onNodeWithText("Cancel").performClick()
@@ -173,6 +181,7 @@ class EntryDeleteNavigationTest {
         assertFalse("Nothing deleted yet", runBlocking { dao.getEntryById(entry.id)!!.isDeleted })
         assertEquals(listOf("dashboard", ENTRY_DETAILS_ROUTE), backStack())
 
+        composeTestRule.onNodeWithContentDescription("More options").performClick()
         composeTestRule.onNodeWithText("Delete").performClick()
         composeTestRule.onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()
 

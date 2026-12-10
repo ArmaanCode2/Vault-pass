@@ -5,6 +5,7 @@ import com.example.security.CryptoManager
 import com.example.security.SecurityPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +50,21 @@ class VpexV2Test {
         assertEquals(payload, CryptoManager.decryptBackup(decode(desktopV2), password))
         assertEquals(payload, CryptoManager.decryptBackup(decode(androidV2), password))
         assertEquals(payload, CryptoManager.decryptBackup(decode(v1), password))
+    }
+
+    // The import screen sorts a picked file out before asking for the backup password: every backup an earlier
+    // version or the desktop app wrote must still be recognised as one (it is the only way across a reinstall).
+    @Test
+    fun backupsFromEveryVersion_areRecognisedByTheImportCheck() {
+        for (file in listOf(v1, androidV2, desktopV2, v2At150k)) {
+            val kind = com.example.domain.exportimport.ImportFile.classify(file)
+            assertTrue("An old backup was not recognised", kind is com.example.domain.exportimport.ImportFile.Encrypted)
+            assertEquals(payload, CryptoManager.decryptBackup((kind as com.example.domain.exportimport.ImportFile.Encrypted).bytes, password))
+        }
+        // As a file saved with a trailing line break, or wrapped in transfer.
+        val wrapped = v1.chunked(64).joinToString("\n") + "\n"
+        val kind = com.example.domain.exportimport.ImportFile.classify(wrapped)
+        assertEquals(payload, CryptoManager.decryptBackup((kind as com.example.domain.exportimport.ImportFile.Encrypted).bytes, password))
     }
 
     @Test

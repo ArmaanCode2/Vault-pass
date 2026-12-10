@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StatusColors
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
@@ -53,7 +54,6 @@ private data class AutofillSetupStatus(
     val passkeysEnabled: Boolean?
 )
 
-private val EnabledGreen = Color(0xFF2E7D32)
 
 /**
  * Settings rows for autofill setup: VaultPass as Android's autofill service, then one row per installed Chrome
@@ -90,8 +90,8 @@ fun AutofillSetupSection(settingsRepository: com.example.repository.SettingsRepo
         title = stringResource(R.string.settings_autofill_enable),
         subtitle = if (isAutofillEnabled) stringResource(R.string.settings_autofill_enabled) else stringResource(R.string.settings_autofill_subtitle),
         icon = Icons.Default.Edit,
-        iconColor = if (isAutofillEnabled) EnabledGreen else MaterialTheme.colorScheme.primary,
-        iconBgColor = if (isAutofillEnabled) EnabledGreen.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
+        iconColor = if (isAutofillEnabled) StatusColors.good else MaterialTheme.colorScheme.primary,
+        iconBgColor = if (isAutofillEnabled) StatusColors.good.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
         trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
         onClick = {
             if (isAutofillEnabled) {
@@ -118,9 +118,9 @@ fun AutofillSetupSection(settingsRepository: com.example.repository.SettingsRepo
         }
         val color = when {
             !isAutofillEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
-            state == ChromeAutofillSetup.State.ON -> EnabledGreen
+            state == ChromeAutofillSetup.State.ON -> StatusColors.good
             state == ChromeAutofillSetup.State.OFF -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.tertiary
+            else -> StatusColors.fair
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
         SettingsRow(
@@ -190,9 +190,9 @@ private fun PasskeysRow(status: AutofillSetupStatus?) {
     val showMessage = com.example.ui.rememberShowMessage()
     val enabled = status?.passkeysEnabled
     val color = when (enabled) {
-        true -> EnabledGreen
+        true -> StatusColors.good
         false -> MaterialTheme.colorScheme.error
-        null -> MaterialTheme.colorScheme.tertiary
+        null -> StatusColors.fair
     }
     SettingsRow(
         title = stringResource(R.string.settings_passkeys_title),
@@ -232,8 +232,6 @@ private fun NeverSaveRow(settingsRepository: com.example.repository.SettingsRepo
         title = stringResource(R.string.settings_autofill_never_save),
         subtitle = pluralStringResource(R.plurals.settings_autofill_never_save_count, neverSave.size, neverSave.size),
         icon = Icons.Default.Block,
-        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
         onClick = { showDialog = true }
     )

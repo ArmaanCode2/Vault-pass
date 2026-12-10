@@ -1,13 +1,13 @@
 # Vault Pass Mobile - Changelog
 
 ## [Unreleased]
-*(Version 2.7.1 / Build 14, not released yet. 2.7.0 / Build 13 was never published; its changes ship in 2.7.1.)*
+*(Version 2.7.2 / Build 15, not released yet. 2.7.0 / Build 13 and 2.7.1 / Build 14 were never published; their changes ship in 2.7.2.)*
 
 The first release since 2.6.3. It adds two-factor codes, passkeys, saving logins from autofill, LAN sync with VaultPass Desktop, optional in-app updates, an AMOLED theme and a text size setting, and changes how autofill matches websites and apps. LAN sync needs VaultPass Desktop 1.1.0 or newer, so update both apps together.
 
 ### Before you update
 - **If you can't unlock VaultPass 2.6.x, do NOT uninstall it: uninstalling deletes the vault. Contact us via GitHub issues first: https://github.com/ArmaanCode2/Vault-pass/issues**
-- 2.7.1 is the first build signed with the release key, so it can't install over 2.6.x: export a backup, uninstall, install 2.7.1, then restore.
+- 2.7.2 is the first build signed with the release key, so it can't install over 2.6.x: export a backup, uninstall, install 2.7.2, then restore.
 - After that, updates can come from inside VaultPass. The first in-app update shows Android's confirmation. Later updates may install without it: VaultPass just closes, and you open it again to use the new version.
 - Apps need to be linked once for autofill: use "Search VaultPass…" in each app.
 - Biometric unlock has to be turned on again after reinstalling.
@@ -66,6 +66,13 @@ The first release since 2.6.3. It adds two-factor codes, passkeys, saving logins
 - **Screen changes are short:** Tabs fade through each other and a screen opened from another slides in, in about a fifth of a second (the default was a long cross-fade). The bottom bar slides away with the screen. With "Remove animations" on in Android's settings they don't run.
 - **Messages inside the app are snackbars** above the navigation bar, not toasts. Messages that showed a raw error text now say what happened in plain words (import, the file picker, turning on biometric unlock). On Android 13 and later VaultPass no longer adds its own "copied" message to Android's.
 - **The first screen is drawn in your theme:** The theme, accent and text size are read before the app's first frame, also on the autofill and passkey screens; the app used to draw once in the default theme and then switch. (The blank window Android shows while the app starts still follows the phone's own light or dark setting.)
+- **Entry details:** The entry's name is the title in the top bar, with favourite and edit next to it. Delete moved into the top bar's menu (it still asks first), so it is no longer a permanent button beside Edit. Tapping a row copies its value: username, password, a custom field or the 2FA code. A name too long for the top bar is shown whole at the top of the page.
+- **Password generator in the editor** opens as a sheet from the bottom and shows the password it is changing. The small floating box it replaced sat over the fields below.
+- **Typing above the keyboard:** The entry editor, the lock screen and vault setup end above the keyboard and scroll, so the field being typed in stays in view. (On Android 10 and older the keyboard still slides the whole screen up as before.)
+- **Lock screen:** The line at the bottom reads "Encrypted on this device" (it said "End-to-End Encrypted", which describes messages between devices, not a vault kept on the phone) and can be read. The fingerprint button is labelled "Use Biometrics".
+- **Vault setup:** The strength of the Master Password is shown while it is typed. Creating the vault waits for a ticked box: "I understand: if I forget this Master Password, nobody can recover my vault."
+- **Settings icons** use the accent colour. A row that reports a state keeps a status colour: green for on, red for off or failed, amber for unknown.
+- **Autofill suggestions** show their icon in the accent colour chosen in VaultPass, in the list Android shows inside other apps. (Chips on the keyboard keep the keyboard's own icon colour.)
 
 ### Security
 - **Screenshots blocked by default:** Blocking screenshots, screen recording and the recent-apps preview was off by default in 2.6.3 and is now on. You can allow screenshots in Settings.

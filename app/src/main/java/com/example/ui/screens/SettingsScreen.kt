@@ -511,8 +511,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                     currentFontSize.title
                                 ),
                                 icon = Icons.Default.Palette,
-                                iconColor = MaterialTheme.colorScheme.primary,
-                                iconBgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                                 trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
                                 onClick = { showAppearanceDialog = true }
                             )
@@ -532,8 +530,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_hide_passwords),
                                 subtitle = stringResource(R.string.settings_hide_passwords_subtitle),
                                 icon = Icons.Default.VisibilityOff,
-                                iconColor = MaterialTheme.colorScheme.secondary,
-                                iconBgColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f),
                                 trailingContent = { 
                                     Switch(checked = hidePasswords, onCheckedChange = { scope.launch { viewModel.settingsRepository.setHidePasswordsByDefault(it) } }) 
                                 }
@@ -556,8 +552,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_biometric_unlock),
                                 subtitle = stringResource(R.string.settings_biometric_subtitle),
                                 icon = Icons.Default.Fingerprint,
-                                iconColor = MaterialTheme.colorScheme.primary,
-                                iconBgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                                 trailingContent = { 
                                     Switch(
                                         checked = isBiometricEnabled || isBiometricEnabling, 
@@ -653,8 +647,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_disable_screenshots),
                                 subtitle = stringResource(R.string.settings_disable_screenshots_subtitle),
                                 icon = Icons.Default.Security,
-                                iconColor = MaterialTheme.colorScheme.error,
-                                iconBgColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
                                 trailingContent = { 
                                     Switch(checked = disableScreenshots, onCheckedChange = { scope.launch { viewModel.settingsRepository.setDisableScreenshots(it) } }) 
                                 }
@@ -664,8 +656,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_auto_lock),
                                 subtitle = autoLockOptions[autoLockTimer] ?: "Unknown",
                                 icon = Icons.Default.Timer,
-                                iconColor = MaterialTheme.colorScheme.tertiary,
-                                iconBgColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.2f),
                                 trailingContent = {},
                                 onClick = { autoLockExpanded = true }
                             )
@@ -733,8 +723,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_recycle_bin),
                                 subtitle = stringResource(R.string.settings_recycle_bin_subtitle),
                                 icon = Icons.Default.DeleteOutline,
-                                iconColor = MaterialTheme.colorScheme.error,
-                                iconBgColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f),
                                 trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
                                 onClick = { navController.navigate("recycle_bin") }
                             )
@@ -743,8 +731,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_export),
                                 subtitle = stringResource(R.string.settings_export_subtitle),
                                 icon = Icons.Default.Upload,
-                                iconColor = MaterialTheme.colorScheme.secondary,
-                                iconBgColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f),
                                 trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
                                 onClick = { 
                                     showExportFormatDialog = true
@@ -755,8 +741,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 title = stringResource(R.string.settings_import),
                                 subtitle = stringResource(R.string.settings_import_subtitle),
                                 icon = Icons.Default.Download,
-                                iconColor = MaterialTheme.colorScheme.secondary,
-                                iconBgColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f),
                                 trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
                                 onClick = { 
                                     try {
@@ -785,8 +769,6 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                             title = stringResource(R.string.settings_device_sync),
                             subtitle = stringResource(R.string.settings_device_sync_subtitle),
                             icon = Icons.Default.Sync,
-                            iconColor = MaterialTheme.colorScheme.primary,
-                            iconBgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                             trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
                             onClick = { navController.navigate("lan_sync") }
                         )

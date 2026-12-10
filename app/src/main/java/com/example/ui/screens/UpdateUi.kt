@@ -226,8 +226,8 @@ fun UpdateSettingsSection(controller: UpdateController, settingsRepository: Sett
                         is UpdateCheckStatus.Failed -> updateProblemText(UpdateProblem.Download(current.failure))
                     },
                     icon = Icons.Default.SystemUpdate,
-                    iconColor = if (current is UpdateCheckStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
-                    iconBgColor = if (current is UpdateCheckStatus.Failed) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f),
+                    iconColor = if (current is UpdateCheckStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    iconBgColor = if (current is UpdateCheckStatus.Failed) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
                     trailingContent = {
                         if (current == UpdateCheckStatus.Checking) {
                             Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {

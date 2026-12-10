@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.app.PendingIntent
+import androidx.compose.ui.graphics.toArgb
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -36,6 +37,7 @@ object AutofillPresentations {
     fun menu(context: Context, title: String, subtitle: String?, kind: Kind): RemoteViews =
         RemoteViews(context.packageName, R.layout.autofill_dropdown_item).apply {
             setImageViewResource(R.id.icon, kind.icon)
+            setInt(R.id.icon, "setColorFilter", iconColor(context))
             setTextViewText(R.id.text1, title)
             if (!subtitle.isNullOrBlank()) {
                 setTextViewText(R.id.text2, subtitle)
@@ -116,6 +118,44 @@ object AutofillPresentations {
             used++
             return InlinePresentation(content.slice, spec, pinned)
         }
+    }
+
+    // The last icon colour worked out: when, for which mode, and the colour. One fill response builds several rows
+    // within a moment, and each would read the setting again.
+    @Volatile
+    private var lastIconColor: Triple<Long, Boolean, Int>? = null
+    private const val ICON_COLOR_KEPT_MS = 2_000L
+
+    /**
+     * The colour of a dropdown row's icon: the accent chosen in the app, so the list Android shows inside other
+     * apps belongs visibly to VaultPass. Android draws that list in the phone's own light or dark mode, whatever
+     * theme the app is set to, so the accent's light or dark tone follows the phone. The setting is read at most
+     * once every two seconds; when it can't be read in time it is the default accent, and with an accent name this
+     * version doesn't know, the fixed colour from the resources. (A keyboard chip keeps the keyboard's own icon
+     * colour: the keyboard has its own theme and tints the icon itself.)
+     */
+    internal fun iconColor(context: Context): Int {
+        val night = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val now = android.os.SystemClock.elapsedRealtime()
+        lastIconColor?.let { (at, forNight, color) -> if (forNight == night && now - at in 0 until ICON_COLOR_KEPT_MS) return color }
+        val accent = try {
+            val name = (context.applicationContext as? com.example.VaultPassApplication)
+                ?.container?.settingsRepository?.appearanceForFirstFrame()?.accentColor
+            com.example.ui.theme.AccentColor.entries.firstOrNull { it.name == name }
+        } catch (e: Exception) {
+            null
+        }
+        val color = if (accent == null) context.getColor(R.color.autofill_icon)
+        else (if (night) accent.dark.primary else accent.light.primary).toArgb()
+        lastIconColor = Triple(now, night, color)
+        return color
+    }
+
+    /** Tests: forgets the colour kept by [iconColor]. */
+    @androidx.annotation.VisibleForTesting
+    internal fun forgetIconColor() {
+        lastIconColor = null
     }
 
     /** Opened when the user long-presses a chip: VaultPass itself (the keyboard shows where the chip comes from). */

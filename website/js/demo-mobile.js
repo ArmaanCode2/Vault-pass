@@ -166,7 +166,7 @@
   var LIMITS = { TITLE: 200, USERNAME: 300, PASSWORD: 1000, WEBSITE: 500, NOTES: 20000, CF_KEY: 100, CF_VALUE: 2000, MAX_CF: 50, TAG: 50, MAX_TAGS: 25 };
 
   var PRIVACY_URL = 'https://github.com/ArmaanCode2/Vault-pass/blob/master/PRIVACY.md'; // util/Constants.kt
-  var DEFAULT_APP_VERSION = '2.7.1'; // app/build.gradle.kts versionName
+  var DEFAULT_APP_VERSION = '2.7.2'; // app/build.gradle.kts versionName
   var SYNC_PORT = 53853; // ui/sync/LanSyncScreen.kt default port
   var SAMPLE_PEER_IP = '192.168.1.24'; // sample data
   var RECYCLE_DAYS = 7; // repository/VaultRepository.kt cleanupRecycleBin

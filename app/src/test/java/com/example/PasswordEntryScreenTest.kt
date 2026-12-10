@@ -14,7 +14,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+// A phone-sized window: on the small default one the password field is below the visible part of the form.
+@Config(sdk = [34], qualifiers = "w411dp-h914dp")
 class PasswordEntryScreenTest {
 
     @get:Rule

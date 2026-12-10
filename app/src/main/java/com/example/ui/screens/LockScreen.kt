@@ -3,6 +3,9 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -76,14 +79,17 @@ fun LockScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            // Clear of the system bars and of the keyboard: with it open, the screen scrolls instead of being covered.
+            .systemBarsPadding()
+            .imePadding(),
+        contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header
             Box(
@@ -116,28 +122,33 @@ fun LockScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (isBiometricEnabled) {
-                        // Biometric Visualizer
-                        Box(
+                        // The fingerprint button: one tap target that says what it does (it was a bare circle).
+                        Column(
                             modifier = Modifier
-                                .size(128.dp)
-                                .clickable { onShowBiometricPrompt() },
-                            contentAlignment = Alignment.Center
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onShowBiometricPrompt() }
+                                .padding(horizontal = 24.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            // Inner circle
                             Box(
                                 modifier = Modifier
-                                    .size(96.dp)
-                                    .background(MaterialTheme.colorScheme.surface, shape = CircleShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                    .size(72.dp)
+                                    .background(MaterialTheme.colorScheme.primaryContainer, shape = CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     Icons.Filled.Fingerprint,
-                                    contentDescription = stringResource(R.string.lock_use_biometrics),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(48.dp)
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(40.dp)
                                 )
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.lock_use_biometrics),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
 
@@ -240,28 +251,26 @@ fun LockScreen(
             }
             
             Spacer(modifier = Modifier.height(32.dp))
+            // Readable text (it was at half strength), and what it says is true of a vault kept on this phone.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Security, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.5f), modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Security, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.common_e2e_encrypted), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.5f))
+                Text(stringResource(R.string.common_encrypted_on_device), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(modifier = Modifier.height(16.dp))
             val context = androidx.compose.ui.platform.LocalContext.current
-            Text(
-                text = stringResource(R.string.common_privacy_policy),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.clickable {
-                    try {
-                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.example.util.Constants.PRIVACY_POLICY_URL))
-                        context.startActivity(intent)
-                    } catch (e: Exception) {
-                        if (com.example.BuildConfig.DEBUG) {
-                            e.printStackTrace()
-                        }
+            // A button, so it has a full-size touch target.
+            TextButton(onClick = {
+                try {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(com.example.util.Constants.PRIVACY_POLICY_URL))
+                    context.startActivity(intent)
+                } catch (e: Exception) {
+                    if (com.example.BuildConfig.DEBUG) {
+                        e.printStackTrace()
                     }
                 }
-            )
+            }) {
+                Text(stringResource(R.string.common_privacy_policy), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

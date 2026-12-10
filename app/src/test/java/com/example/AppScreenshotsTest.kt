@@ -62,8 +62,15 @@ class AppScreenshotsTest {
 
     private enum class Screen { LOCK, HOME, DETAILS, EDITOR, SETTINGS, GENERATOR, SECURITY }
     private enum class Theme { LIGHT, DARK, AMOLED }
-    private data class Shot(val screen: Screen, val theme: Theme, val accent: AccentColor = AccentColor.BLUE) {
-        val fileName get() = "${screen.name.lowercase()}_${theme.name.lowercase()}_${accent.name.lowercase()}.png"
+    private data class Shot(
+        val screen: Screen,
+        val theme: Theme,
+        val accent: AccentColor = AccentColor.BLUE,
+        val textSize: com.example.ui.theme.FontSize = com.example.ui.theme.FontSize.DEFAULT
+    ) {
+        val fileName
+            get() = "${screen.name.lowercase()}_${theme.name.lowercase()}_${accent.name.lowercase()}" +
+                (if (textSize == com.example.ui.theme.FontSize.DEFAULT) "" else "_${textSize.name.lowercase()}") + ".png"
     }
 
     private val shots = listOf(
@@ -83,6 +90,18 @@ class AppScreenshotsTest {
         Shot(Screen.SETTINGS, Theme.DARK),
         Shot(Screen.GENERATOR, Theme.DARK),
         Shot(Screen.SECURITY, Theme.LIGHT),
+        // The largest text size of the Appearance card
+        Shot(Screen.HOME, Theme.LIGHT, textSize = com.example.ui.theme.FontSize.LARGEST),
+        Shot(Screen.DETAILS, Theme.LIGHT, textSize = com.example.ui.theme.FontSize.LARGEST),
+        Shot(Screen.EDITOR, Theme.DARK, textSize = com.example.ui.theme.FontSize.LARGEST),
+        Shot(Screen.LOCK, Theme.LIGHT, textSize = com.example.ui.theme.FontSize.LARGEST),
+        // The smallest text size, and the remaining theme and accent combinations of the final pass
+        Shot(Screen.HOME, Theme.DARK, textSize = com.example.ui.theme.FontSize.SMALL),
+        Shot(Screen.SETTINGS, Theme.AMOLED, AccentColor.GREEN),
+        Shot(Screen.DETAILS, Theme.AMOLED, AccentColor.RED),
+        Shot(Screen.EDITOR, Theme.LIGHT, AccentColor.PURPLE),
+        Shot(Screen.SECURITY, Theme.DARK, AccentColor.RED),
+        Shot(Screen.GENERATOR, Theme.LIGHT, AccentColor.ORANGE, com.example.ui.theme.FontSize.LARGEST),
     )
 
     @Before
@@ -130,7 +149,8 @@ class AppScreenshotsTest {
                 MyApplicationTheme(
                     darkTheme = current.theme != Theme.LIGHT,
                     amoled = current.theme == Theme.AMOLED,
-                    accentColor = current.accent
+                    accentColor = current.accent,
+                    fontSize = current.textSize
                 ) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         when (current.screen) {

@@ -16,7 +16,7 @@
     <string name="common_title">Title</string>
     <string name="common_website">Website (URI)</string>
     <string name="common_notes">Secure Notes</string>
-    <string name="common_e2e_encrypted">End-to-End Encrypted</string>
+    <string name="common_encrypted_on_device">Encrypted on this device</string>
     <string name="common_privacy_policy">Privacy Policy</string>
     <string name="common_discard_changes_title">Discard Changes?</string>
     <string name="common_discard_changes_message">You have unsaved changes. Are you sure you want to go back?</string>
@@ -50,6 +50,8 @@
     <string name="setup_error_weak_reason">Weak master password: %s</string>
     <string name="setup_error_too_weak">Master password is too weak (score %d/100)</string>
     <string name="setup_error_mismatch">Passwords do not match</string>
+    <string name="setup_understand_no_recovery">I understand: if I forget this Master Password, nobody can recover my vault.</string>
+    <string name="setup_error_confirm_no_recovery">Tick the box above to confirm before creating the vault.</string>
     <string name="setup_error_vault_exists">A vault already exists on this device, so no new one was created. Nothing was changed. Close and reopen VaultPass to unlock it. Don\'t uninstall VaultPass or clear its data: that would delete your vault. If it keeps happening, ask for help at https://github.com/ArmaanCode2/Vault-pass/issues</string>
     <string name="setup_error_failed">Your vault couldn\'t be saved on this device, so nothing was created. Tap Create Vault to try again. If it keeps failing, restart your phone and try again, or ask for help at https://github.com/ArmaanCode2/Vault-pass/issues</string>
 
@@ -111,6 +113,8 @@
     <!-- Password Details Screen -->
     <string name="details_decryption_error">This entry could not be decrypted. It has been marked as read-only to prevent permanent data loss.</string>
     <string name="details_open_website">Open</string>
+    <string name="details_more_options">More options</string>
+    <string name="details_copy_field">Copy %1$s</string>
     <string name="details_open_no_app">No app on this phone can open this link.</string>
     <string name="details_favorite_failed">The favorite wasn\'t saved. The entry may have been deleted or the vault locked.</string>
     <string name="picker_vault_locked">VaultPass locked while the file picker was open. Unlock it and try again.</string>

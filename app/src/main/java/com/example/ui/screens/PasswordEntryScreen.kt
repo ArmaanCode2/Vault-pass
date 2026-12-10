@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,16 +29,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.example.R
 import com.example.domain.security.PasswordGenerator
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,13 +103,13 @@ fun PasswordEntryScreen(
     val isSaving = editorSave?.let { it.token == saveToken && !it.done } == true
     var showSaveError by rememberSaveable { mutableStateOf(false) }
 
-    var showGeneratorPopover by rememberSaveable { mutableStateOf(false) }
+    // Not saved: after the app was closed in the background the typed entry is gone, and the sheet with it.
+    var showGeneratorPopover by remember { mutableStateOf(false) }
     var genLength by rememberSaveable { mutableFloatStateOf(16f) }
     var genIncludeUpper by rememberSaveable { mutableStateOf(true) }
     var genIncludeLower by rememberSaveable { mutableStateOf(true) }
     var genIncludeNumbers by rememberSaveable { mutableStateOf(true) }
     var genIncludeSymbols by rememberSaveable { mutableStateOf(true) }
-    var passwordFieldHeightPx by rememberSaveable { mutableIntStateOf(0) }
 
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -352,6 +348,8 @@ fun PasswordEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
+                // The form ends above the keyboard, so the field being typed in can scroll into view.
+                .imePadding()
         ) {
             // Top App Bar
             AppTopBar(
@@ -498,13 +496,7 @@ fun PasswordEntryScreen(
                                 }
                             }
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coordinates ->
-                                    passwordFieldHeightPx = coordinates.size.height
-                                }
-                        ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
                             EntryTextField(
                                 label = stringResource(R.string.common_password),
                                 value = password,
@@ -550,24 +542,37 @@ fun PasswordEntryScreen(
                             )
 
                             if (showGeneratorPopover) {
-                                Popup(
-                                    alignment = Alignment.TopEnd,
-                                    offset = IntOffset(x = 0, y = passwordFieldHeightPx + 8),
+                                // A bottom sheet: the small floating box sat over the fields below the password
+                                // and could end up under the keyboard.
+                                ModalBottomSheet(
                                     onDismissRequest = { showGeneratorPopover = false },
-                                    properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
+                                    // Always whole: half-open (a short window, landscape) cut off the last controls.
+                                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
                                 ) {
-                                    Surface(
-                                        shape = MaterialTheme.shapes.large,
-                                        color = MaterialTheme.colorScheme.surface,
-                                        tonalElevation = 8.dp,
-                                        shadowElevation = 8.dp,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                                        modifier = Modifier.widthIn(min = 280.dp, max = 320.dp)
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 16.dp),
+                                        contentAlignment = Alignment.TopCenter
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(14.dp),
+                                            modifier = Modifier.widthIn(max = 420.dp).padding(14.dp),
                                             verticalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
+                                            // The password the controls below change: the field itself is behind
+                                            // the sheet (and its shade), so it is shown here.
+                                            // Hidden while the field is hidden: opening the generator on an
+                                            // existing entry must not show its stored password. (A newly
+                                            // generated one is shown, in the field too.)
+                                            Text(
+                                                text = if (passwordVisible) password else "•".repeat(password.length.coerceAtMost(24)),
+                                                maxLines = 3,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.secret,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                                                    .padding(12.dp)
+                                            )
                                             // Header / Length Row
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
