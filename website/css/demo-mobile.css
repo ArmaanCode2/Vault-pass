@@ -11,20 +11,22 @@
 .vpm {
   --vpm-font: Roboto, system-ui, -apple-system, sans-serif;
   --vpm-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* Text size (Settings, Appearance): Small 0.85, Default 1, Large 1.15, Largest 1.3; set on .vpm by the script */
+  --vpm-ts: 1;
 
-  --vpm-display-m: 400 45px/52px var(--vpm-font);
-  --vpm-headline-l: 400 32px/40px var(--vpm-font);
-  --vpm-headline-m: 400 28px/36px var(--vpm-font);
-  --vpm-headline-s: 400 24px/32px var(--vpm-font);
-  --vpm-title-l: 400 22px/28px var(--vpm-font);
-  --vpm-title-m: 500 16px/24px var(--vpm-font);
-  --vpm-title-s: 500 14px/20px var(--vpm-font);
-  --vpm-body-l: 400 16px/24px var(--vpm-font);
-  --vpm-body-m: 400 14px/20px var(--vpm-font);
-  --vpm-body-s: 400 12px/16px var(--vpm-font);
-  --vpm-label-l: 500 14px/20px var(--vpm-font);
-  --vpm-label-m: 500 12px/16px var(--vpm-font);
-  --vpm-label-s: 500 11px/16px var(--vpm-font);
+  --vpm-display-m: 400 calc(45px * var(--vpm-ts))/calc(52px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-headline-l: 400 calc(32px * var(--vpm-ts))/calc(40px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-headline-m: 400 calc(28px * var(--vpm-ts))/calc(36px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-headline-s: 400 calc(24px * var(--vpm-ts))/calc(32px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-title-l: 400 calc(22px * var(--vpm-ts))/calc(28px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-title-m: 500 calc(16px * var(--vpm-ts))/calc(24px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-title-s: 500 calc(14px * var(--vpm-ts))/calc(20px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-body-l: 400 calc(16px * var(--vpm-ts))/calc(24px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-body-m: 400 calc(14px * var(--vpm-ts))/calc(20px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-body-s: 400 calc(12px * var(--vpm-ts))/calc(16px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-label-l: 500 calc(14px * var(--vpm-ts))/calc(20px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-label-m: 500 calc(12px * var(--vpm-ts))/calc(16px * var(--vpm-ts)) var(--vpm-font);
+  --vpm-label-s: 500 calc(11px * var(--vpm-ts))/calc(16px * var(--vpm-ts)) var(--vpm-font);
 
   /* Dark scheme (Theme.kt DarkColorScheme + Material 3 dark defaults for roles it leaves out) */
   --vpm-primary: #A4C8FF;
@@ -66,10 +68,10 @@
   background: #0E0F12;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 48px -22px rgba(0, 0, 0, 0.6);
   font-family: var(--vpm-font);
-  font-size: 14px;
+  font-size: calc(14px * var(--vpm-ts));
   font-style: normal;
   font-weight: 400;
-  line-height: 20px;
+  line-height: calc(20px * var(--vpm-ts));
   letter-spacing: normal;
   word-spacing: normal;
   text-transform: none;
@@ -109,6 +111,17 @@
   --vpm-toast-bg: #FFFFFF;
   --vpm-toast-fg: #1F1F1F;
   --vpm-status-fg: #1B1B1F;
+}
+
+/* AMOLED Dark Mode (Theme.kt AmoledColorScheme): the dark theme on true black; cards, dialogs and
+   menus sit a step above black so their edges still show */
+.vpm[data-theme="dark"][data-amoled] {
+  --vpm-background: #000000;
+  --vpm-surface: #000000;
+  --vpm-surface-variant: #222226;
+  --vpm-surface-container: #141416;
+  --vpm-surface-container-high: #18181B;
+  --vpm-surface-container-highest: #1E1E21;
 }
 
 /* Accent colours (AccentColor.kt): only primary and primaryContainer change */
@@ -271,7 +284,7 @@
   height: 28px;
   padding: 0 22px 0 26px;
   color: var(--vpm-status-fg);
-  font: 500 14px/20px var(--vpm-font);
+  font: 500 calc(14px * var(--vpm-ts))/calc(20px * var(--vpm-ts)) var(--vpm-font);
   letter-spacing: 0.2px;
   pointer-events: none;
 }
@@ -631,14 +644,9 @@
   justify-content: center;
 }
 
-.vpm .vpm-ring--64 {
-  width: 64px;
-  height: 64px;
-}
-
-.vpm .vpm-ring--120 {
-  width: 120px;
-  height: 120px;
+.vpm .vpm-ring--72 {
+  width: 72px;
+  height: 72px;
 }
 
 .vpm .vpm-ring svg {
@@ -653,7 +661,7 @@
 }
 
 .vpm .vpm-ring-track {
-  stroke: var(--vpm-surface-variant);
+  stroke: color-mix(in srgb, var(--vpm-on-surface-variant) 20%, transparent);
 }
 
 .vpm .vpm-ring-ind {
@@ -864,7 +872,7 @@
 }
 
 .vpm .vpm-dash-hero {
-  padding: 16px;
+  padding: 16px 16px 0;
 }
 
 .vpm .vpm-dash-welcome {
@@ -872,15 +880,20 @@
   font: var(--vpm-title-l);
 }
 
+/* SecurityScoreCard.kt: one card on both tabs, the score on top and what it's made of below */
 .vpm .vpm-score-card {
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--vpm-surface-variant);
+  color: var(--vpm-on-surface-variant);
+}
+
+.vpm .vpm-score-head {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 16px;
   padding: 16px;
-  border-radius: 16px;
-  background: var(--vpm-secondary-container);
-  color: var(--vpm-on-secondary-container);
 }
 
 .vpm .vpm-score-card .vpm-ring-value {
@@ -889,8 +902,9 @@
 }
 
 .vpm .vpm-score-title {
-  color: var(--vpm-on-secondary-container);
+  color: var(--vpm-on-surface);
   font: var(--vpm-title-m);
+  font-weight: 600;
   letter-spacing: 0.2px;
 }
 
@@ -900,35 +914,40 @@
   letter-spacing: 0.2px;
 }
 
-.vpm .vpm-stats {
-  display: flex;
-  gap: 12px;
-  padding: 0 16px;
+.vpm .vpm-score-divider {
+  height: 1px;
+  background: color-mix(in srgb, var(--vpm-on-surface) 10%, transparent);
 }
 
-.vpm .vpm-stat {
+/* ScoreCountsRow: weak and reused take their color only when there is something to fix */
+.vpm .vpm-score-counts {
+  display: flex;
+  gap: 4px;
+  padding: 8px;
+}
+
+.vpm .vpm-score-count {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 16px;
+  gap: 2px;
+  padding: 12px 0;
   border-radius: 12px;
-  background: var(--vpm-surface-variant);
-  color: var(--vpm-on-surface-variant);
   text-align: center;
 }
 
-.vpm .vpm-stat-count {
+.vpm .vpm-score-count-num {
+  color: var(--vpm-on-surface);
   font: var(--vpm-headline-s);
   font-weight: 700;
 }
 
-.vpm .vpm-stat-count--total { color: var(--vpm-primary); }
-.vpm .vpm-stat-count--weak { color: var(--vpm-error); }
-.vpm .vpm-stat-count--reused { color: var(--vpm-tertiary); }
+.vpm .vpm-score-count-num--total { color: var(--vpm-primary); }
+.vpm .vpm-score-count-num--weak { color: var(--vpm-error); }
+.vpm .vpm-score-count-num--reused { color: var(--vpm-tertiary); }
 
-.vpm .vpm-stat-label {
+.vpm .vpm-score-count-label {
   color: var(--vpm-on-surface-variant);
   font: var(--vpm-label-s);
   letter-spacing: 0.5px;
@@ -1240,29 +1259,6 @@
   letter-spacing: 0.2px;
 }
 
-.vpm .vpm-health-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 16px;
-  padding: 24px;
-  border-radius: 16px;
-  background: var(--vpm-secondary-container);
-  color: var(--vpm-on-secondary-container);
-}
-
-.vpm .vpm-health-card .vpm-ring-value {
-  font: var(--vpm-display-m);
-  font-weight: 700;
-}
-
-.vpm .vpm-health-status {
-  margin-top: 16px;
-  color: var(--vpm-on-secondary-container);
-  font: var(--vpm-title-l);
-  font-weight: 600;
-}
-
 .vpm .vpm-sec-block {
   padding: 0 16px;
 }
@@ -1275,12 +1271,18 @@
   letter-spacing: 0.2px;
 }
 
-.vpm .vpm-dist-card {
-  margin: 4px 0;
+/* StrengthDistribution: the bars inside the score card on the Security tab */
+.vpm .vpm-dist {
   padding: 16px;
-  border-radius: 12px;
-  background: var(--vpm-surface-variant);
   color: var(--vpm-on-surface-variant);
+}
+
+.vpm .vpm-dist-title {
+  padding-bottom: 12px;
+  color: var(--vpm-on-surface);
+  font: var(--vpm-title-s);
+  font-weight: 600;
+  letter-spacing: 0.1px;
 }
 
 .vpm .vpm-dist-row {
@@ -1299,12 +1301,8 @@
   color: var(--vpm-on-surface-variant);
 }
 
-.vpm .vpm-dist-card .vpm-linear + .vpm-dist-row {
+.vpm .vpm-dist .vpm-linear + .vpm-dist-row {
   margin-top: 12px;
-}
-
-.vpm .vpm-sec-spacer {
-  height: 16px;
 }
 
 .vpm .vpm-issue {
@@ -1637,7 +1635,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--vpm-surface) 50%, transparent);
   color: var(--vpm-primary);
-  font: 400 24px/32px var(--vpm-mono);
+  font: 400 calc(24px * var(--vpm-ts))/calc(32px * var(--vpm-ts)) var(--vpm-mono);
   text-align: center;
   overflow-wrap: anywhere;
   word-break: break-all;
@@ -1727,7 +1725,7 @@
   border-radius: 4px;
   background: var(--vpm-surface-variant);
   color: var(--vpm-primary);
-  font: 400 16px/24px var(--vpm-mono);
+  font: 400 calc(16px * var(--vpm-ts))/calc(24px * var(--vpm-ts)) var(--vpm-mono);
 }
 
 .vpm .vpm-gen-toggles {
@@ -1765,7 +1763,7 @@
   border-radius: 4px;
   background: var(--vpm-surface-variant);
   color: var(--vpm-primary);
-  font: 400 16px/24px var(--vpm-mono);
+  font: 400 calc(16px * var(--vpm-ts))/calc(24px * var(--vpm-ts)) var(--vpm-mono);
 }
 
 /* ------------------------------------------------------------------ settings (SettingsScreen.kt) */
@@ -1876,13 +1874,6 @@
   color: var(--vpm-on-surface-variant);
 }
 
-.vpm .vpm-appearance-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px;
-}
-
 .vpm .vpm-autofill-note {
   display: flex;
   align-items: flex-start;
@@ -1909,107 +1900,194 @@
   text-align: center;
 }
 
-/* Exposed dropdown (OutlinedTextField, readOnly, with a floating label) */
-.vpm .vpm-select {
-  position: relative;
+/* AppearanceDialog.kt: theme, accent color and text size; every choice applies at once */
+.vpm .vpm-appearance {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  /* 4px of room on each side so focus rings aren't cut off by the scrolling area */
+  margin: 0 -4px 24px;
+  padding: 0 4px;
+  overflow-y: auto;
 }
 
-.vpm .vpm-select-field {
-  position: relative;
+/* Rows and segments draw their focus ring inside: the segmented row clips its corners */
+.vpm .vpm-ap-theme:focus-visible,
+.vpm .vpm-ap-size:focus-visible {
+  outline-offset: -3px;
+}
+
+.vpm .vpm-ap-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vpm .vpm-ap-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vpm .vpm-ap-heading {
+  color: var(--vpm-on-surface);
+  font: var(--vpm-title-s);
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+
+.vpm .vpm-ap-value {
+  color: var(--vpm-primary);
+  font: var(--vpm-label-l);
+  letter-spacing: 0.1px;
+}
+
+/* Theme: radio rows like the other pickers in Settings, the selected one tinted with the accent */
+.vpm .vpm-ap-theme {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   width: 100%;
-  height: 56px;
-  padding: 0 12px 0 16px;
-  border: 1px solid var(--vpm-outline);
-  border-radius: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.vpm .vpm-ap-theme--on {
+  background: color-mix(in srgb, var(--vpm-primary) 12%, transparent);
+}
+
+.vpm .vpm-ap-theme-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vpm .vpm-ap-theme-name {
   color: var(--vpm-on-surface);
   font: var(--vpm-body-l);
   letter-spacing: 0.5px;
 }
 
-.vpm .vpm-select-field[aria-expanded="true"] {
-  border: 2px solid var(--vpm-primary);
-  padding: 0 11px 0 15px;
-}
-
-.vpm .vpm-select-field:focus-visible {
-  outline: none;
-  border: 2px solid var(--vpm-primary);
-  padding: 0 11px 0 15px;
-}
-
-.vpm .vpm-select-label {
-  position: absolute;
-  top: -9px;
-  left: 12px;
-  padding: 0 4px;
-  background: var(--vpm-surface-variant);
+.vpm .vpm-ap-theme-sub {
   color: var(--vpm-on-surface-variant);
   font: var(--vpm-body-s);
   letter-spacing: 0.4px;
 }
 
-.vpm .vpm-select-field[aria-expanded="true"] .vpm-select-label,
-.vpm .vpm-select-field:focus-visible .vpm-select-label {
-  top: -10px;
-  left: 11px;
+/* The background each theme paints (Theme.kt); System shows light and dark halves */
+.vpm .vpm-ap-swatch {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--vpm-on-surface) 25%, transparent);
+  border-radius: 50%;
+}
+
+.vpm .vpm-ap-swatch--0 { background: linear-gradient(90deg, #FDFBFF 50%, #1B1B1F 50%); }
+.vpm .vpm-ap-swatch--1 { background: #FDFBFF; }
+.vpm .vpm-ap-swatch--2 { background: #1B1B1F; }
+.vpm .vpm-ap-swatch--3 { background: #000000; }
+
+/* Accent colors: circles in the current theme's primary; the selected one has a ring and a check */
+.vpm .vpm-ap-accents {
+  display: flex;
+  gap: 4px;
+}
+
+.vpm .vpm-ap-accent-cell {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+}
+
+.vpm .vpm-ap-accent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 48px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.vpm .vpm-ap-accent::before {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--vpm-ap-color);
+  content: "";
+}
+
+.vpm .vpm-ap-accent--on {
+  box-shadow: inset 0 0 0 2px var(--vpm-on-surface);
+}
+
+.vpm .vpm-ap-check {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+}
+
+.vpm .vpm-ap-accent--on .vpm-ap-check {
+  opacity: 1;
+}
+
+.vpm[data-theme="light"] .vpm-ap-check { color: #FFFFFF; }
+.vpm[data-theme="dark"] .vpm-ap-check { color: #1B1B1F; }
+
+.vpm[data-theme="light"] .vpm-ap-accent[data-swatch="BLUE"] { --vpm-ap-color: #005FB0; }
+.vpm[data-theme="light"] .vpm-ap-accent[data-swatch="RED"] { --vpm-ap-color: #B3261E; }
+.vpm[data-theme="light"] .vpm-ap-accent[data-swatch="GREEN"] { --vpm-ap-color: #1E8E3E; }
+.vpm[data-theme="light"] .vpm-ap-accent[data-swatch="PURPLE"] { --vpm-ap-color: #6750A4; }
+.vpm[data-theme="light"] .vpm-ap-accent[data-swatch="ORANGE"] { --vpm-ap-color: #D95D1E; }
+.vpm[data-theme="dark"] .vpm-ap-accent[data-swatch="BLUE"] { --vpm-ap-color: #A4C8FF; }
+.vpm[data-theme="dark"] .vpm-ap-accent[data-swatch="RED"] { --vpm-ap-color: #F2B8B5; }
+.vpm[data-theme="dark"] .vpm-ap-accent[data-swatch="GREEN"] { --vpm-ap-color: #81C995; }
+.vpm[data-theme="dark"] .vpm-ap-accent[data-swatch="PURPLE"] { --vpm-ap-color: #D0BCFF; }
+.vpm[data-theme="dark"] .vpm-ap-accent[data-swatch="ORANGE"] { --vpm-ap-color: #FFB598; }
+
+/* Text size: SingleChoiceSegmentedButtonRow, one "A" per size at a fixed size so the steps show */
+.vpm .vpm-ap-sizes {
+  display: flex;
+  height: 40px;
+  overflow: hidden;
+  border: 1px solid var(--vpm-outline);
+  border-radius: 20px;
+}
+
+.vpm .vpm-ap-size {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--vpm-on-surface);
+}
+
+.vpm .vpm-ap-size + .vpm-ap-size {
+  border-left: 1px solid var(--vpm-outline);
+}
+
+.vpm .vpm-ap-size--on {
+  background: color-mix(in srgb, var(--vpm-primary) 12%, transparent);
   color: var(--vpm-primary);
 }
 
-.vpm .vpm-select-value {
-  flex: 1;
+.vpm .vpm-ap-size-a {
+  font-family: var(--vpm-font);
+  font-weight: 500;
+  line-height: 1;
 }
 
-.vpm .vpm-select-field .vpm-ic {
-  color: var(--vpm-on-surface-variant);
-  transition: transform 0.2s ease;
-}
-
-.vpm .vpm-select-field[aria-expanded="true"] .vpm-ic {
-  transform: rotate(180deg);
-}
-
-.vpm .vpm-menu {
-  position: absolute;
-  top: 60px;
-  left: 0;
-  right: 0;
-  z-index: 30;
-  padding: 8px 0;
-  border-radius: 4px;
-  background: var(--vpm-surface-container);
-  color: var(--vpm-on-surface);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
-}
-
-.vpm .vpm-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 48px;
-  padding: 0 12px;
-  font: var(--vpm-label-l);
-  letter-spacing: 0.1px;
-}
-
-.vpm .vpm-menu-item:focus-visible {
-  outline-offset: -2px;
-}
-
-.vpm .vpm-swatch {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 8px;
-}
-
-.vpm .vpm-swatch[data-swatch="BLUE"] { background: #005FB0; }
-.vpm .vpm-swatch[data-swatch="RED"] { background: #B3261E; }
-.vpm .vpm-swatch[data-swatch="GREEN"] { background: #1E8E3E; }
-.vpm .vpm-swatch[data-swatch="PURPLE"] { background: #6750A4; }
-.vpm .vpm-swatch[data-swatch="ORANGE"] { background: #D95D1E; }
+.vpm .vpm-ap-size-a--SMALL { font-size: 11.9px; }
+.vpm .vpm-ap-size-a--DEFAULT { font-size: 14px; }
+.vpm .vpm-ap-size-a--LARGE { font-size: 16.1px; }
+.vpm .vpm-ap-size-a--LARGEST { font-size: 18.2px; }
 
 /* ------------------------------------------------------------------ lock screen (LockScreen.kt) */
 

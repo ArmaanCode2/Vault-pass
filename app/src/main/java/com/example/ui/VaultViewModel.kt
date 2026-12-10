@@ -90,8 +90,8 @@ class VaultViewModel(
         sessionManager.setPerformingSystemOperation(isPerforming)
     }
 
-    fun handleActivityStopped() {
-        sessionManager.handleActivityStopped()
+    fun handleActivityStopped(changingConfigurations: Boolean = false) {
+        sessionManager.handleActivityStopped(changingConfigurations)
     }
 
     init {
@@ -285,7 +285,11 @@ class VaultViewModel(
                     entry.notes.lowercase().contains(q) ||
                     entry.category.lowercase().contains(q) ||
                     entry.tags.any { t -> t.lowercase().contains(q) } ||
-                    entry.customFields.any { cf -> cf.value.lowercase().contains(q) }
+                    // The 2FA secret and passkeys (private keys) are never searched.
+                    entry.customFields.any { cf ->
+                        !com.example.domain.models.EntryTotp.isTotpField(cf) && !com.example.domain.models.EntryPasskeys.isPasskeyField(cf) &&
+                            cf.value.lowercase().contains(q)
+                    }
                 }
             }
         }
@@ -558,22 +562,28 @@ class VaultViewModel(
                         }
                         java.util.Arrays.fill(kek, 0.toByte())
 
+                        // F13: the upgrade's keys are derived now, from the vault key in hand. After
+                        // openVault the lock screen closes and a quick lock ("Immediately") can drop
+                        // the key before a later step could read it again.
+                        val kdfUpgrade = if (iterations < com.example.security.SecurityPolicy.CURRENT_KDF_ITERATIONS) {
+                            prepareKdfUpgrade(password, dek)
+                        } else {
+                            null
+                        }
+
                         settingsRepository.resetFailedAttempts()
                         val opened = sessionManager.openVault(dek, lockEpoch)
                         java.util.Arrays.fill(dek, 0.toByte())
                         if (!opened) return@withContext AuthResult.INTERRUPTED
                         vaultOpenedHook?.invoke()
-                        val unlockScope = this
                         // Opening the vault replaces the lock screen, which cancels the caller's
                         // scope: the steps after it must not be skipped (same order as before).
                         withContext(kotlinx.coroutines.NonCancellable) {
+                            // Disk writes only, still under VaultUnlockLock: no second unlock overlaps them.
+                            kdfUpgrade?.let { commitKdfUpgrade(it) }
+
                             retryLegacyRows()
                             val cleanup = viewModelScope.launch(Dispatchers.Default) { vaultRepository.cleanupRecycleBin() }
-
-                            // Check if KDF Migration is needed (F13: launched in the unlock's own scope, as before)
-                            if (iterations < com.example.security.SecurityPolicy.CURRENT_KDF_ITERATIONS) {
-                                unlockScope.launch { performKdfMigration(password) }
-                            }
 
                             // A run dropped by a quick lock (it never saves while locked) is redone here.
                             recalculateSecurityStats()
@@ -657,44 +667,63 @@ class VaultViewModel(
         }
     }
 
-    private suspend fun performKdfMigration(password: String) {
-        var newKek: ByteArray? = null
-        var activeDek: ByteArray? = null
-        try {
-            val targetIterations = com.example.security.SecurityPolicy.CURRENT_KDF_ITERATIONS
-            val targetVersion = com.example.security.SecurityPolicy.CURRENT_KDF_VERSION
-            val targetAlgorithm = com.example.security.SecurityPolicy.CURRENT_KDF_ALGORITHM
+    /** A KDF upgrade computed at unlock: no key bytes, only what [commitKdfUpgrade] writes. */
+    private class KdfUpgrade(val saltBase64: String, val hashBase64: String, val dekMpWrapped: String)
 
-            // 1. Generate new salt & KEK
-            val newSaltBase64 = PasswordHashHelper.generateSalt()
-            newKek = PasswordHashHelper.deriveMasterKey(password, newSaltBase64, targetIterations, targetAlgorithm)
-            
-            // 2. Generate new master hash
-            val newHashBase64 = PasswordHashHelper.hashPassword(password, newSaltBase64, targetIterations, targetAlgorithm)
-            
-            // 3. Fetch active DEK
-            activeDek = vaultRepository.getSoftwareDek() ?: return
-            
-            // 4. Wrap DEK with new KEK
-            val newDekMpWrapped = com.example.security.CryptoManager.wrapDekWithKek(activeDek, newKek)
-            
-            // 5. PHASE 1: PREPARE (SharedPreferences)
-            settingsRepository.savePendingDekMpWrappedV2Sync(newDekMpWrapped)
-            
-            // 6. PHASE 2: COMMIT (DataStore)
-            settingsRepository.saveMasterPasswordAndKdfMetadata(newHashBase64, newSaltBase64, targetVersion, targetIterations, targetAlgorithm)
-            
-            // 7. PHASE 3: FINALIZE (SharedPreferences)
-            kotlinx.coroutines.delay(500)
-            settingsRepository.saveDekMpWrappedSync(newDekMpWrapped)
-            settingsRepository.clearPendingKeysSync()
-            
+    /**
+     * F13: derives the current KDF parameters for [password] and wraps [dek] with the new KEK, in
+     * one PBKDF2 run (the KEK and the auth hash are HMACs of the same root key). The wrap is checked
+     * by unwrapping it. Every key byte is wiped before this returns; null on any failure (the vault
+     * then keeps its old parameters and the next unlock tries again).
+     */
+    private fun prepareKdfUpgrade(password: String, dek: ByteArray): KdfUpgrade? {
+        var rootKey: ByteArray? = null
+        var newKek: ByteArray? = null
+        var check: ByteArray? = null
+        return try {
+            val saltBase64 = PasswordHashHelper.generateSalt()
+            rootKey = PasswordHashHelper.deriveRootMasterKey(
+                password, saltBase64,
+                com.example.security.SecurityPolicy.CURRENT_KDF_ITERATIONS,
+                com.example.security.SecurityPolicy.CURRENT_KDF_ALGORITHM
+            )
+            newKek = PasswordHashHelper.deriveKek(rootKey)
+            val hashBase64 = PasswordHashHelper.deriveAuthHash(rootKey)
+            val wrapped = com.example.security.CryptoManager.wrapDekWithKek(dek, newKek)
+            check = com.example.security.CryptoManager.unwrapDekWithKek(wrapped, newKek)
+            if (check != null && check.contentEquals(dek)) KdfUpgrade(saltBase64, hashBase64, wrapped) else null
         } catch (e: Exception) {
             if (com.example.BuildConfig.DEBUG) e.printStackTrace()
-            // Migration silently aborts, DataStore rolls back, no harm done.
+            null
         } finally {
+            rootKey?.let { java.util.Arrays.fill(it, 0.toByte()) }
             newKek?.let { java.util.Arrays.fill(it, 0.toByte()) }
-            activeDek?.let { java.util.Arrays.fill(it, 0.toByte()) }
+            check?.let { java.util.Arrays.fill(it, 0.toByte()) }
+        }
+    }
+
+    /**
+     * F13: writes a prepared upgrade in three steps that survive a crash at any point:
+     * 1. PREPARE: the new wrap goes to pending_dek_mp_wrapped_v2, on disk before step 2.
+     * 2. COMMIT: the new hash, salt and iterations go to DataStore.
+     * 3. FINALIZE: one write replaces dek_mp_wrapped with the new wrap and drops the pending copy.
+     * A crash before 2 leaves the old parameters and the old wrap working. A crash after 2 is
+     * finished by the next unlock, which finds the vault key in the pending copy.
+     */
+    private suspend fun commitKdfUpgrade(upgrade: KdfUpgrade) {
+        try {
+            if (!settingsRepository.savePendingDekMpWrappedV2Sync(upgrade.dekMpWrapped)) return
+            settingsRepository.saveMasterPasswordAndKdfMetadata(
+                upgrade.hashBase64, upgrade.saltBase64,
+                com.example.security.SecurityPolicy.CURRENT_KDF_VERSION,
+                com.example.security.SecurityPolicy.CURRENT_KDF_ITERATIONS,
+                com.example.security.SecurityPolicy.CURRENT_KDF_ALGORITHM
+            )
+            settingsRepository.finalizeKdfUpgradeSync(upgrade.dekMpWrapped)
+        } catch (e: Exception) {
+            // Also a CancellationException from DataStore's own scope: this runs NonCancellable, so it
+            // never comes from the caller. The unlock still succeeds; the next one finishes or retries.
+            if (com.example.BuildConfig.DEBUG) e.printStackTrace()
         }
     }
 
@@ -834,19 +863,52 @@ class VaultViewModel(
         }
     }
 
-    suspend fun wrapDekForBiometrics() {
-        val softwareDek = vaultRepository.getSoftwareDek() ?: return
+    /**
+     * Starts turning on biometric unlock: creates a new Keystore key every time (an old one may have
+     * been invalidated by a fingerprint change, F14) and returns the cipher BiometricPrompt must
+     * authenticate. Null if the key or the cipher can't be made.
+     */
+    fun prepareBiometricEnrollment(): javax.crypto.Cipher? {
+        return try {
+            com.example.security.BiometricCryptoHelper.generateBiometricAesKey()
+            com.example.security.BiometricCryptoHelper.getEncryptCipherForBiometric()
+        } catch (e: Exception) {
+            if (com.example.BuildConfig.DEBUG) e.printStackTrace()
+            null
+        }
+    }
+
+    /**
+     * Finishes turning on biometric unlock: wraps the vault key with the cipher BiometricPrompt
+     * authenticated. False if the vault is locked; throws if the cipher fails.
+     */
+    suspend fun completeBiometricEnrollment(authenticatedCipher: javax.crypto.Cipher): Boolean = withContext(Dispatchers.Default) {
+        val softwareDek = vaultRepository.getSoftwareDek() ?: return@withContext false
         try {
-            val cipher = com.example.security.BiometricCryptoHelper.getEncryptCipherForBiometric()
-            if (cipher != null) {
-                val iv = cipher.iv
-                val encryptedData = cipher.doFinal(softwareDek)
-                val combined = iv + encryptedData
-                val dekBioWrapped = android.util.Base64.encodeToString(combined, android.util.Base64.NO_WRAP)
-                settingsRepository.saveDekBioWrappedSync(dekBioWrapped)
-            }
+            val wrapped = com.example.security.CryptoManager.wrapDekWithAuthenticatedCipher(authenticatedCipher, softwareDek)
+            // The flag goes on only once the wrap is on disk: never "enabled" without a key to unwrap.
+            if (!settingsRepository.saveDekBioWrappedSync(wrapped)) return@withContext false
+            settingsRepository.setBiometricEnabled(true)
+            true
         } finally {
             java.util.Arrays.fill(softwareDek, 0.toByte())
+        }
+    }
+
+    /**
+     * Turns biometric unlock off and deletes what it needs: the wrapped vault key and the Keystore
+     * key. Also used when a fingerprint change invalidated the key (F14), so turning it on again
+     * starts from scratch. The master password keeps working throughout.
+     */
+    suspend fun disableBiometricUnlock() = withContext(kotlinx.coroutines.NonCancellable) {
+        // Not cut short by the screen that asked closing (a lock replaces Settings). The key and the
+        // wrap go first: if the flag write then fails, the lock screen finds no wrap and turns it off.
+        com.example.security.BiometricCryptoHelper.deleteBiometricAesKey()
+        settingsRepository.saveDekBioWrappedSync(null)
+        try {
+            settingsRepository.setBiometricEnabled(false)
+        } catch (e: Exception) {
+            if (com.example.BuildConfig.DEBUG) e.printStackTrace()
         }
     }
 
@@ -999,6 +1061,42 @@ class VaultViewModel(
         }
     }
 
+    /** Where the entry editor's last save stands; [token] tells which editor started it. */
+    data class EditorSave(val token: String, val done: Boolean, val success: Boolean)
+
+    private val _editorSave = MutableStateFlow<EditorSave?>(null)
+    val editorSave: StateFlow<EditorSave?> = _editorSave.asStateFlow()
+
+    /**
+     * Saves from the entry editor in this view model's scope, which outlives a rotation: the editor
+     * that comes back gets the result instead of a save cancelled half-way, which it might repeat (F24).
+     */
+    fun saveFromEditor(token: String, entry: VaultEntry, isEditing: Boolean) {
+        if (_editorSave.value?.let { it.token == token && !it.done } == true) return
+        _editorSave.value = EditorSave(token, done = false, success = false)
+        viewModelScope.launch {
+            val success = if (isEditing) updateEntrySync(withStoredPasskeys(entry)) else addEntrySync(entry)
+            _editorSave.value = EditorSave(token, done = true, success = success)
+        }
+    }
+
+    /** [entry] from the editor with the passkeys stored now (see EntryPasskeys.keepStored). */
+    private suspend fun withStoredPasskeys(entry: VaultEntry): VaultEntry {
+        val stored = try {
+            vaultRepository.getEntryById(entry.id)?.takeIf { !it.isDecryptionFailed }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return entry.copy(customFields = com.example.domain.models.EntryPasskeys.keepStored(entry.customFields, stored?.customFields))
+    }
+
+    /** The editor [token] has handled its save's result. */
+    fun clearEditorSave(token: String) {
+        if (_editorSave.value?.token == token) _editorSave.value = null
+    }
+
     suspend fun addEntrySync(entry: VaultEntry): Boolean {
         return try {
             if (vaultRepository.getSoftwareDek() == null) return false
@@ -1051,6 +1149,9 @@ class VaultViewModel(
         }
     }
 
+    /** Moves on every lock; the settings screen closes its password dialogs (F26). */
+    val lockEpochs: StateFlow<Long> = sessionManager.lockEpochs
+
     fun setExportPassword(password: String) {
         _exportPassword.value = password
     }
@@ -1079,16 +1180,18 @@ class VaultViewModel(
      */
     suspend fun exportTo(document: ExportDocument, format: String): ExportReport {
         exportPickerPending = false
-        val password = _exportPassword.value
+        // Taken for this attempt at once: one typed meanwhile for the next attempt stays, and a
+        // dialog opened during this one doesn't show it (F26).
+        val password = _exportPassword.getAndUpdate { "" }
+        var payload: ByteArray? = null
         try {
             var skipped = 0
             val outcome = ExportWriter.export(document) {
-                generateExportPayload(format, password).also { skipped = it.skippedEntries }.bytes
+                generateExportPayload(format, password).also { skipped = it.skippedEntries }.bytes.also { payload = it }
             }
             return ExportReport(outcome, skipped)
         } finally {
-            // Only this attempt's password: one typed meanwhile for the next attempt stays.
-            _exportPassword.compareAndSet(password, "")
+            payload?.fill(0)
         }
     }
 
@@ -1155,6 +1258,25 @@ class VaultViewModel(
         return builder.toString().toByteArray(Charsets.UTF_8)
     }
 
+    /**
+     * How many entries a TXT export can't hold exactly (see TxtVaultFormat.inexactEntries); the
+     * export asks before writing them, and points to the encrypted .vpex export instead.
+     */
+    suspend fun txtExportInexactCount(): Int =
+        com.example.domain.exportimport.TxtVaultFormat.inexactEntries(exportableEntries().first.map { it.toTxtRecord() })
+
+    private fun VaultEntry.toTxtRecord() = com.example.domain.exportimport.TxtVaultFormat.Record(
+        title = title,
+        username = username,
+        password = password,
+        favorite = isFavorite,
+        website = website,
+        notes = notes,
+        category = category.takeIf { it != "Personal" },
+        tags = tags,
+        customFields = customFields.map { it.key to it.value }
+    )
+
     suspend fun generateSimplifiedJsonExportPayload(): ByteArray = jsonExport(exportableEntries().first)
 
     private fun jsonExport(entries: List<VaultEntry>): ByteArray {
@@ -1190,6 +1312,18 @@ class VaultViewModel(
                             putJsonObject("customFields") {
                                 entry.customFields.forEach { put(it.key, it.value) }
                             }
+                            // An object holds each key once: with repeated keys (several passkeys or extra websites)
+                            // the full list goes next to it. Older readers keep using the object.
+                            if (entry.customFields.map { it.key }.toSet().size < entry.customFields.size) {
+                                putJsonArray("customFieldList") {
+                                    entry.customFields.forEach { field ->
+                                        addJsonObject {
+                                            put("key", field.key)
+                                            put("value", field.value)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1210,6 +1344,14 @@ class VaultViewModel(
         }
     }
 
+    /**
+     * The JSON in a .vpex backup, or null for a wrong password or a damaged file. Off the main
+     * thread: a v2 file's key derivation (300,000 iterations) takes a noticeable moment.
+     */
+    suspend fun decryptBackup(backupData: ByteArray, password: String): String? = withContext(Dispatchers.Default) {
+        com.example.security.CryptoManager.decryptBackup(backupData, password)
+    }
+
     private fun vpexExport(json: ByteArray, password: String): ByteArray {
         val jsonString = String(json, Charsets.UTF_8)
         val backupData = com.example.security.CryptoManager.encryptBackup(jsonString, password)
@@ -1217,102 +1359,38 @@ class VaultViewModel(
         return base64Backup.toByteArray(Charsets.UTF_8)
     }
 
-    fun decodeImportPayload(fileContent: String): Pair<List<VaultEntry>, Int> {
-        if (fileContent.trimStart().startsWith("Title:")) {
-            return decodeTxtImportPayload(fileContent)
-        }
-        return decodeSimplifiedJsonImportPayload(fileContent)
+    /** True for the plaintext import formats (TXT or JSON); anything else is tried as an encrypted .vpex. */
+    fun isPlaintextImport(fileContent: String): Boolean {
+        val start = fileContent.removePrefix("\uFEFF").trimStart()
+        return start.startsWith("{") || start.startsWith("[") || com.example.domain.exportimport.TxtVaultFormat.looksLikeTxt(start)
     }
 
-    private fun decodeTxtImportPayload(text: String): Pair<List<VaultEntry>, Int> {
-        val validEntries = mutableListOf<VaultEntry>()
-        var localInvalidCount = 0
-        
-        val blocks = text.split("---")
-        for (block in blocks) {
-            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            if (lines.isEmpty()) continue
-            
-            var title = ""
-            var username = ""
-            var password = ""
-            var isFavorite = false
-            var website = ""
-            var notes = ""
-            var category = "Personal"
-            val tags = mutableListOf<String>()
-            val customFields = mutableListOf<com.example.domain.models.CustomField>()
-            
-            var i = 0
-            while (i < lines.size) {
-                val line = lines[i]
-                if (line.startsWith("Title:")) {
-                    title = line.substringAfter("Title:").trim()
-                } else if (line == "Username:" && i + 1 < lines.size) {
-                    username = lines[i+1]
-                    i++
-                } else if (line == "Password:" && i + 1 < lines.size) {
-                    password = lines[i+1]
-                    i++
-                } else if (line == "Favorite:" && i + 1 < lines.size) {
-                    isFavorite = (lines[i+1] == "Yes")
-                    i++
-                } else if (line == "Website:" && i + 1 < lines.size) {
-                    val webLines = mutableListOf<String>()
-                    var j = i + 1
-                    val knownKeywords = setOf("Title:", "Username:", "Password:", "Favorite:",
-                        "Website:", "Notes:", "Category:", "Tags:", "---")
-                    while (j < lines.size && !knownKeywords.contains(lines[j]) &&
-                           !lines[j].startsWith("Title:") && !lines[j].startsWith("Custom.")) {
-                        webLines.add(lines[j])
-                        j++
-                    }
-                    website = webLines.joinToString("\n")
-                    i = j - 1
-                } else if (line == "Notes:" && i + 1 < lines.size) {
-                    val noteLines = mutableListOf<String>()
-                    var j = i + 1
-                    val knownKeywords = setOf("Title:", "Username:", "Password:", "Favorite:",
-                        "Website:", "Notes:", "Category:", "Tags:", "---")
-                    while (j < lines.size && !knownKeywords.contains(lines[j]) &&
-                           !lines[j].startsWith("Title:") && !lines[j].startsWith("Custom.")) {
-                        noteLines.add(lines[j])
-                        j++
-                    }
-                    notes = noteLines.joinToString("\n")
-                    i = j - 1
-                } else if (line == "Category:" && i + 1 < lines.size) {
-                    category = lines[i+1]
-                    i++
-                } else if (line == "Tags:" && i + 1 < lines.size) {
-                    lines[i+1].split(",").forEach { tags.add(it.trim()) }
-                    i++
-                } else if (line.endsWith(":") && i + 1 < lines.size) {
-                    val rawKey = line.dropLast(1)
-                    val key = if (rawKey.startsWith("Custom.")) rawKey.removePrefix("Custom.") else rawKey
-                    customFields.add(com.example.domain.models.CustomField(key = key, value = lines[i+1]))
-                    i++
-                }
-                i++
-            }
-            
-            if (title.isNotEmpty()) {
-                validEntries.add(VaultEntry(
-                    title = title,
-                    username = username,
-                    password = password,
-                    isFavorite = isFavorite,
-                    website = website,
-                    notes = notes,
-                    category = category,
-                    tags = tags,
-                    customFields = customFields
-                ))
-            } else {
-                localInvalidCount++
-            }
+    fun decodeImportPayload(fileContent: String): Pair<List<VaultEntry>, Int> {
+        // A UTF-8 BOM (e.g. after editing the file in Notepad) isn't part of the content.
+        val content = fileContent.removePrefix("\uFEFF")
+        if (com.example.domain.exportimport.TxtVaultFormat.looksLikeTxt(content)) {
+            return decodeTxtImportPayload(content)
         }
-        return Pair(validEntries, localInvalidCount)
+        return decodeSimplifiedJsonImportPayload(content)
+    }
+
+    /** F9: read by position (TxtVaultFormat), so empty fields, "---" and spaces come back as written. */
+    private fun decodeTxtImportPayload(text: String): Pair<List<VaultEntry>, Int> {
+        val parsed = com.example.domain.exportimport.TxtVaultFormat.parse(text)
+        val entries = parsed.records.map { r ->
+            VaultEntry(
+                title = r.title,
+                username = r.username,
+                password = r.password,
+                isFavorite = r.favorite,
+                website = r.website,
+                notes = r.notes,
+                category = r.category?.takeIf { it.isNotBlank() } ?: "Personal",
+                tags = r.tags,
+                customFields = r.customFields.map { (key, value) -> com.example.domain.models.CustomField(key = key, value = value) }
+            )
+        }
+        return Pair(entries, parsed.invalidCount)
     }
 
     internal fun decodeSimplifiedJsonImportPayload(jsonString: String): Pair<List<VaultEntry>, Int> {
@@ -1350,8 +1428,21 @@ class VaultViewModel(
                         
                         meta["tags"]?.jsonArray?.forEach { tags.add(it.jsonPrimitive.content) }
                         
-                        meta["customFields"]?.jsonObject?.forEach { (key, value) ->
-                            customFields.add(com.example.domain.models.CustomField(key = key, value = value.jsonPrimitive.content))
+                        val fieldList = meta["customFieldList"]?.jsonArray
+                        if (fieldList != null) {
+                            fieldList.forEach { item ->
+                                val field = item.jsonObject
+                                customFields.add(
+                                    com.example.domain.models.CustomField(
+                                        key = field["key"]?.jsonPrimitive?.content.orEmpty(),
+                                        value = field["value"]?.jsonPrimitive?.content.orEmpty()
+                                    )
+                                )
+                            }
+                        } else {
+                            meta["customFields"]?.jsonObject?.forEach { (key, value) ->
+                                customFields.add(com.example.domain.models.CustomField(key = key, value = value.jsonPrimitive.content))
+                            }
                         }
                     } else if (array.size > 2) {
                         // Legacy support for older simple lists
@@ -1433,6 +1524,18 @@ class VaultViewModel(
             vaultRepository.updateEntry(entry)
             recalculateSecurityStats()
             true
+        } catch (e: Exception) {
+            if (com.example.BuildConfig.DEBUG) e.printStackTrace()
+            false
+        }
+    }
+
+    /** False when nothing was saved: the vault is locked, or the entry is gone or in the recycle bin. */
+    suspend fun setFavorite(id: Int, favorite: Boolean): Boolean {
+        return try {
+            vaultRepository.setFavorite(id, favorite)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (com.example.BuildConfig.DEBUG) e.printStackTrace()
             false

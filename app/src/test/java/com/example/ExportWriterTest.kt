@@ -29,7 +29,9 @@ class ExportWriterTest {
         private val unknownSize: Boolean = false,
         private val openError: ((String) -> Exception?)? = null,
         private val onSize: () -> Unit = {},
-        private val onWrite: () -> Unit = {}
+        private val onWrite: () -> Unit = {},
+        /** What reading the file back returns, given its content; null: it can't be read back. */
+        private val readBack: ((ByteArray) -> ByteArray?)? = null
     ) : ExportDocument {
         var content: ByteArray = initial
         var deleted = false
@@ -79,6 +81,8 @@ class ExportWriterTest {
         }
 
         override fun displayName(): String? = if (failName) throw IllegalStateException("Provider gone") else "vault.vpex"
+
+        override fun openForReading(): java.io.InputStream? = readBack?.invoke(content)?.let { java.io.ByteArrayInputStream(it) }
     }
 
     private val oldBackup = "my last good backup".toByteArray()
@@ -282,5 +286,69 @@ class ExportWriterTest {
         } catch (expected: CancellationException) {
         }
         assertTrue(doc.deleted)
+    }
+
+    @Test
+    fun aFileThatReadsBackTheSame_isWrittenAndChecked() = runBlocking {
+        val doc = FakeDocument(ByteArray(0), readBack = { it })
+        val outcome = ExportWriter.export(doc) { payload }
+
+        outcome as ExportOutcome.Written
+        assertTrue(outcome.checked)
+        assertArrayEquals(payload, doc.content)
+    }
+
+    @Test
+    fun aFileThatReadsBackDifferently_isReportedDamaged_andKept() = runBlocking {
+        val cases = listOf<Pair<(ByteArray) -> ByteArray, String>>(
+            { it: ByteArray -> ByteArray(it.size) } to "The saved file is damaged; export again.",
+            { it: ByteArray -> it.copyOf().also { copy -> copy[0] = 'X'.code.toByte() } } to "The saved file is damaged; export again.",
+            { it: ByteArray -> it + "old tail".toByteArray() } to
+                "The saved file still holds old data after the export; export to a new file instead."
+        )
+        for ((damage, message) in cases) {
+            val doc = FakeDocument(ByteArray(0), readBack = damage)
+            val outcome = ExportWriter.export(doc) { payload }
+
+            outcome as ExportOutcome.Failed
+            assertTrue("Says why: ${outcome.error}", outcome.error is com.example.ui.ExportDamagedException)
+            assertEquals(message, outcome.error.message)
+            assertFalse("A damaged file may still be the user's: never deleted", doc.deleted)
+        }
+    }
+
+    @Test
+    fun aFileTheProviderFinishesLate_isReadAgain() = runBlocking {
+        var reads = 0
+        val doc = FakeDocument(ByteArray(0), readBack = { if (++reads == 1) it.copyOf(3) else it })
+        val outcome = ExportWriter.export(doc) { payload }
+
+        outcome as ExportOutcome.Written
+        assertTrue(outcome.checked)
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun aFileThatStaysShort_isWrittenButNotChecked() = runBlocking {
+        var reads = 0
+        val doc = FakeDocument(ByteArray(0), readBack = { reads++; it.copyOf(it.size - 1) })
+        val outcome = ExportWriter.export(doc) { payload }
+
+        outcome as ExportOutcome.Written
+        assertFalse(outcome.checked)
+        assertEquals(com.example.ui.READ_BACK_ATTEMPTS, reads)
+        assertFalse(doc.deleted)
+    }
+
+    @Test
+    fun aFileThatCantBeReadBack_isWrittenButNotChecked() = runBlocking {
+        for (readBack in listOf<(ByteArray) -> ByteArray?>({ null }, { throw IOException("No read access") })) {
+            val doc = FakeDocument(ByteArray(0), readBack = readBack)
+            val outcome = ExportWriter.export(doc) { payload }
+
+            outcome as ExportOutcome.Written
+            assertFalse(outcome.checked)
+            assertFalse(doc.deleted)
+        }
     }
 }

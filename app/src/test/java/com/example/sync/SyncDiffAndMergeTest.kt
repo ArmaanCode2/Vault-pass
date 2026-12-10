@@ -246,6 +246,36 @@ class SyncDiffAndMergeTest {
     }
 
     @Test
+    fun diff_neverShowsAPasskeyKey_butShowsItsSite() {
+        val passkey = com.example.domain.models.EntryPasskeys.encode(
+            com.example.domain.models.PasskeyRecord(credentialId = "AQID", rpId = "bank.com", userHandle = "dQ", userName = "alice", keyValue = "U0VDUkVUS0VZ")
+        )
+        val local = record("id-pk", "Bank")
+        val remote = local.copy(customFields = listOf(com.vaultpass.synccore.CustomFieldRecord("vp:passkey", passkey)), updatedAt = 2_000L)
+
+        val fields = SyncDiffEngine.computeDiff(listOf(local), listOf(remote), lastSyncAt = 0L).diffItems.single()
+            .fieldDiffs.first { it.fieldName == "Custom Fields" }
+        assertFalse(fields.remoteValue, fields.remoteValue.contains("U0VDUkVUS0VZ"))
+        assertTrue(fields.remoteValue, fields.remoteValue.startsWith("Passkey bank.com (alice)"))
+    }
+
+    @Test
+    fun diff_neverShowsThe2faSecret_butShowsThatItChanged() {
+        val secretA = "otpauth://totp/Bank?secret=JBSWY3DPEHPK3PXP"
+        val secretB = "otpauth://totp/Bank?secret=HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ"
+        val local = record("id-2fa", "Bank").copy(customFields = listOf(com.vaultpass.synccore.CustomFieldRecord("vp:otp", secretA)))
+        val remote = local.copy(customFields = listOf(com.vaultpass.synccore.CustomFieldRecord("vp:otp", secretB)), updatedAt = 2_000L)
+
+        val fields = SyncDiffEngine.computeDiff(listOf(local), listOf(remote), lastSyncAt = 0L).diffItems.single()
+            .fieldDiffs.first { it.fieldName == "Custom Fields" }
+        assertEquals(FieldChangeType.MODIFIED, fields.changeType)
+        for (value in listOf(fields.localValue, fields.remoteValue)) {
+            assertFalse(value, value.contains("JBSWY3DPEHPK3PXP") || value.contains("HXDMVJECJJWSRB3HWIZR4IFUGFTMXBOZ"))
+            assertTrue(value.startsWith("2FA setup"))
+        }
+    }
+
+    @Test
     fun diff_detectsAFavoriteOnlyChange() {
         val local = record("id-star", "StarMe").copy(favorite = false)
         val remote = local.copy(favorite = true, updatedAt = 2_000L)

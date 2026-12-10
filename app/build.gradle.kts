@@ -39,8 +39,8 @@ android {
     applicationId = "com.aistudio.vaultpass.zxqwej"
     minSdk = 24
     targetSdk = 36
-    versionCode = 13
-    versionName = "2.7.0"
+    versionCode = 14
+    versionName = "2.7.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     manifestPlaceholders["appLabel"] = "@string/app_name"
@@ -383,6 +383,10 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.biometric)
   implementation("androidx.fragment:fragment-ktx:1.8.1")
+  // Autofill suggestions in the keyboard (Android 11+): InlineSuggestionUi
+  implementation("androidx.autofill:autofill:1.3.0")
+  // Credential Manager provider (Android 14+): passwords and passkeys in the system sign-in sheet
+  implementation("androidx.credentials:credentials:1.6.0")
   implementation(libs.security.crypto)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.coroutines.android)

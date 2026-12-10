@@ -82,7 +82,7 @@ class CryptoManagerTest {
 
         val encryptedBytes = CryptoManager.encryptBackup(payload, password)
         assertNotNull(encryptedBytes)
-        assertTrue(encryptedBytes.size > 28) // salt(16) + iv(12) + ciphertext
+        assertTrue(encryptedBytes.size > 8 + 16 + 12) // v2: header(8) + salt(16) + iv(12) + ciphertext
 
         val decrypted = CryptoManager.decryptBackup(encryptedBytes, password)
         assertEquals(payload, decrypted)

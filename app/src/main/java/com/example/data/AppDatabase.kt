@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.data.models.AutofillAppCertEntity
 import com.example.data.models.AutofillAppLinkEntity
 import com.example.data.models.SyncTombstoneEntity
 import com.example.data.models.VaultEntryEntity
@@ -13,8 +14,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.util.UUID
 
 @Database(
-    entities = [VaultEntryEntity::class, SyncTombstoneEntity::class, AutofillAppLinkEntity::class],
-    version = 4,
+    entities = [VaultEntryEntity::class, SyncTombstoneEntity::class, AutofillAppLinkEntity::class, AutofillAppCertEntity::class],
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -57,6 +58,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Autofill app signing-certificate pins (local only). Creates the new table and changes nothing else.
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `autofill_app_certs` (`packageName` TEXT NOT NULL, `certSha256` TEXT NOT NULL, " +
+                        "`pinnedAt` INTEGER NOT NULL, PRIMARY KEY(`packageName`))"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -64,7 +75,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "vaultpass_database"
                 )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
                 INSTANCE = instance
                 instance

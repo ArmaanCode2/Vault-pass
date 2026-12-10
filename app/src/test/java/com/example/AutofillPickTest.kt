@@ -12,6 +12,7 @@ import com.example.service.AutofillPick
 import com.example.service.VaultAutofillService
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.flow.first
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -144,6 +145,89 @@ class AutofillPickTest {
         val bare = Intent(context, com.example.ui.AutofillAuthActivity::class.java)
         bare.fillIn(fillIn, 0)
         assertEquals("com.attacker.app", AutofillPick.readRequest(bare)?.packageName)
+    }
+
+    @Test
+    fun askMode_unrecognisedField_roundTrips_andNeverSavesALink() {
+        val fieldId = newAutofillId()
+        val intent = AutofillPick.createIntent(context, "com.example.chatapp", null, null, null, fieldId)
+        val request = AutofillPick.readRequest(intent)!!
+
+        assertEquals(fieldId, request.fieldId)
+        assertNull(request.usernameId)
+        assertNull(request.passwordId)
+        assertFalse("A pick into an unrecognised box (maybe a chat box) must not link the app",
+            AutofillPick.shouldSaveLink(request, context.packageName))
+        assertTrue("The same app with detected login fields is linked",
+            AutofillPick.shouldSaveLink(request.copy(fieldId = null), context.packageName))
+    }
+
+    @Test
+    fun targetFields_loginFieldsNormally_theChosenValueForAnUnrecognisedField() {
+        assertEquals("u" to "p", AutofillPick.targetFields("u", "p", null, null))
+        assertEquals("u" to "p", AutofillPick.targetFields("u", "p", null, AutofillPick.FillAs.PASSWORD))
+        assertEquals("f" to null, AutofillPick.targetFields(null, null, "f", AutofillPick.FillAs.USERNAME))
+        assertEquals(null to "f", AutofillPick.targetFields(null, null, "f", AutofillPick.FillAs.PASSWORD))
+        assertEquals("Nothing chosen: nothing filled", null to null, AutofillPick.targetFields<String>(null, null, "f", null))
+
+        val e = entry("Bank", username = "alice", password = "hunter2")
+        val (u, p) = AutofillPick.targetFields(null, null, "f", AutofillPick.FillAs.PASSWORD)
+        assertEquals(listOf("f" to "hunter2"), AutofillPick.fillValues(e, u, p))
+    }
+
+    @Test
+    fun httpPage_isCarriedToThePicker_andEntriesNotSavedForHttpNeedConfirmation() {
+        val intent = AutofillPick.createIntent(context, "com.android.chrome", "bank.com", null, null, webScheme = "http")
+        val request = AutofillPick.readRequest(intent)!!
+        assertEquals("bank.com", request.webDomain)
+        assertEquals("http", request.webScheme)
+        assertTrue(AutofillPick.needsHttpConfirmation(request, entry("A", website = "https://bank.com")))
+        assertTrue(AutofillPick.needsHttpConfirmation(request, entry("B", website = "bank.com")))
+        assertFalse(AutofillPick.needsHttpConfirmation(request, entry("C", website = "http://bank.com")))
+
+        // https (or unknown) pages: no question, and the fill-in can't turn a page into http or back.
+        val https = AutofillPick.readRequest(AutofillPick.createIntent(context, "com.android.chrome", "bank.com", null, null, webScheme = "https"))!!
+        assertNull(https.webScheme)
+        assertFalse(AutofillPick.needsHttpConfirmation(https, entry("A", website = "https://bank.com")))
+        intent.fillIn(Intent().apply { data = Uri.parse("vaultpass-autofill-pick:com.android.chrome#bank.com") }, 0)
+        assertEquals("http", AutofillPick.readRequest(intent)!!.webScheme)
+    }
+
+    @Test
+    fun manualUnlockIntent_isMarked_andAFillInCantMarkTheNormalOne() {
+        assertTrue(AutofillPick.isManualUnlock(AutofillPick.createUnlockIntent(context, manualRequest = true)))
+        val normal = AutofillPick.createUnlockIntent(context)
+        assertFalse(AutofillPick.isManualUnlock(normal))
+        normal.fillIn(Intent().apply { data = Uri.parse("vaultpass-autofill-unlock:manual") }, 0)
+        assertFalse(AutofillPick.isManualUnlock(normal))
+        assertNull("Still not pick mode", AutofillPick.readRequest(AutofillPick.createUnlockIntent(context, manualRequest = true)))
+    }
+
+    @Test
+    fun totpRequest_roundTrips_andCodesSpreadOverSplitBoxes() {
+        val otpIds = (1..6).map { newAutofillId() }
+        val request = AutofillPick.TotpRequest(
+            "com.android.chrome", "login.bank.example", null, "sync-7", AutofillPick.TotpMode.CODE, otpIds = otpIds, otpSplit = true
+        )
+        assertEquals(request, AutofillPick.readTotpRequest(AutofillPick.createTotpIntent(context, request)))
+        val login = request.copy(mode = AutofillPick.TotpMode.LOGIN, usernameId = newAutofillId(), passwordId = newAutofillId(), otpIds = emptyList(), otpSplit = false)
+        assertEquals(login, AutofillPick.readTotpRequest(AutofillPick.createTotpIntent(context, login)))
+        assertNull("Not a 2FA intent", AutofillPick.readTotpRequest(AutofillPick.createUnlockIntent(context)))
+
+        assertEquals(listOf("a" to "1", "b" to "2", "c" to "3", "d" to "4"), AutofillPick.codeValues("1234", listOf("a", "b", "c", "d"), split = true))
+        assertEquals("Boxes and digits don't line up: the whole code into the first box",
+            listOf("a" to "123456"), AutofillPick.codeValues("123456", listOf("a", "b", "c", "d"), split = true))
+        assertEquals(listOf("a" to "123456"), AutofillPick.codeValues("123456", listOf("a"), split = false))
+        assertTrue(AutofillPick.codeValues("123456", emptyList<String>(), split = false).isEmpty())
+    }
+
+    @Test
+    fun copyTotpSetting_isOnByDefault() = kotlinx.coroutines.runBlocking {
+        val settings = com.example.repository.SettingsRepository(context)
+        assertTrue(settings.autofillCopyTotp.first())
+        settings.setAutofillCopyTotp(false)
+        assertFalse(settings.autofillCopyTotp.first())
+        settings.setAutofillCopyTotp(true)
     }
 
     @Test

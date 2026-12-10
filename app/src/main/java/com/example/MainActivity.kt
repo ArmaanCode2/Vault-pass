@@ -37,9 +37,18 @@ class MainActivity : FragmentActivity() {
 
     private val updateController get() = (application as VaultPassApplication).container.updateController
 
+    override fun onStart() {
+        super.onStart()
+        // Back on the main screen, so a file picker it opened has closed. The picker's result
+        // callback clears this too, but a lock while the picker was open removes the screen that
+        // would have received it (F27).
+        viewModel.setPerformingSystemOperation(false)
+    }
+
     override fun onStop() {
         super.onStop()
-        viewModel.handleActivityStopped()
+        // A rotation (or another configuration change) stops the activity only to start it again.
+        viewModel.handleActivityStopped(changingConfigurations = isChangingConfigurations)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -85,10 +94,11 @@ class MainActivity : FragmentActivity() {
         setContent {
             val themeMode by viewModel.settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = 0)
             val accentColorName by viewModel.settingsRepository.accentColor.collectAsStateWithLifecycle(initialValue = "BLUE")
-            
+            val fontSizeName by viewModel.settingsRepository.fontSize.collectAsStateWithLifecycle(initialValue = "DEFAULT")
+
             val isDarkTheme = when (themeMode) {
                 1 -> false
-                2 -> true
+                2, 3 -> true
                 else -> isSystemInDarkTheme()
             }
             
@@ -98,7 +108,12 @@ class MainActivity : FragmentActivity() {
                 com.example.ui.theme.AccentColor.BLUE
             }
 
-            MyApplicationTheme(darkTheme = isDarkTheme, accentColor = accentColor) {
+            MyApplicationTheme(
+                darkTheme = isDarkTheme,
+                amoled = themeMode == 3,
+                accentColor = accentColor,
+                fontSize = com.example.ui.theme.FontSize.fromName(fontSizeName)
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -127,7 +142,8 @@ class MainActivity : FragmentActivity() {
                         android.widget.Toast.makeText(this@MainActivity, R.string.lock_interrupted, android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-            }
+            },
+            onInvalidated = { viewModel.disableBiometricUnlock() }
         )
     }
 }

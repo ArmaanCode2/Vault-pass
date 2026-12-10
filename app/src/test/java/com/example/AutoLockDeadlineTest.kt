@@ -7,6 +7,7 @@ import com.example.repository.SettingsRepository
 import com.example.security.DeviceClock
 import com.example.security.VaultSessionManager
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,6 +57,8 @@ class AutoLockDeadlineTest {
     @After
     fun tearDown() {
         session.lock()
+        // Each manager watches the app's lifecycle: one left behind would react to later tests' screens.
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(session)
         VaultSessionManager.resetForTesting()
     }
 
@@ -148,5 +151,90 @@ class AutoLockDeadlineTest {
         session.onStop(owner)
         ShadowLooper.idleMainLooper()
         assertFalse(unlocked)
+    }
+
+    // F27: a system file picker keeps the vault unlocked for a grace period, not for as long as it stays open.
+
+    @Test
+    fun leavingFromAPicker_locksAfterTheGracePeriod() {
+        session.setPerformingSystemOperation(true)
+        session.onStop(owner)
+        ShadowLooper.idleMainLooper()
+
+        clock.elapsed += TimeUnit.MINUTES.toMillis(4)
+        assertFalse("the picker gets its grace period, longer than the 1-minute setting", session.lockIfExpired())
+
+        clock.elapsed += TimeUnit.MINUTES.toMillis(2)
+        assertTrue(session.lockIfExpired())
+        assertFalse(unlocked)
+    }
+
+    @Test
+    fun immediately_withAPickerOpen_waitsForTheGracePeriod() {
+        timeoutMs = 0L
+        session.setPerformingSystemOperation(true)
+        session.handleActivityStopped()
+        session.onStop(owner)
+        ShadowLooper.idleMainLooper()
+        assertTrue("opening the picker doesn't lock", unlocked)
+
+        clock.elapsed += VaultSessionManager.SYSTEM_OPERATION_GRACE_MS + 1
+        assertTrue(session.lockIfExpired())
+    }
+
+    @Test
+    fun never_withAPickerOpen_staysNever() {
+        timeoutMs = -1L
+        session.setPerformingSystemOperation(true)
+        session.onStop(owner)
+        ShadowLooper.idleMainLooper()
+
+        clock.elapsed += TimeUnit.HOURS.toMillis(2)
+        assertFalse(session.lockIfExpired())
+        assertTrue(unlocked)
+    }
+
+    @Test
+    fun anotherVaultPassScreenStarting_doesNotEndThePickerGrace() {
+        // E.g. the autofill screen opened from another app while the picker is still open: only the
+        // main screen coming back ends the grace (MainActivity.onStart, see MainActivityLifecycleTest).
+        session.setPerformingSystemOperation(true)
+        session.onStart(owner)
+        assertTrue(session.getPerformingSystemOperation())
+    }
+
+    @Test
+    fun aLongerSettingWithAPickerOpen_isNotShortened() {
+        timeoutMs = TimeUnit.MINUTES.toMillis(15)
+        session.setPerformingSystemOperation(true)
+        session.onStop(owner)
+        ShadowLooper.idleMainLooper()
+
+        clock.elapsed += TimeUnit.MINUTES.toMillis(6)
+        ShadowLooper.idleMainLooper(6, TimeUnit.MINUTES)
+        assertTrue("the 15-minute setting applies, not the 5-minute floor", unlocked)
+
+        clock.elapsed += TimeUnit.MINUTES.toMillis(10)
+        ShadowLooper.idleMainLooper(10, TimeUnit.MINUTES)
+        assertFalse("the running timer locks once the setting's time is up", unlocked)
+    }
+
+    // F24: a rotation stops the activity only to start it again.
+
+    @Test
+    fun immediately_aRotationDoesNotLock_leavingDoes() {
+        timeoutMs = 0L
+        session.handleActivityStopped(changingConfigurations = true)
+        ShadowLooper.idleMainLooper()
+        assertTrue(unlocked)
+
+        session.handleActivityStopped(changingConfigurations = false)
+        ShadowLooper.idleMainLooper()
+        assertFalse(unlocked)
+    }
+
+    @Test
+    fun theGracePeriodIsFiveMinutes() {
+        assertEquals(TimeUnit.MINUTES.toMillis(5), VaultSessionManager.SYSTEM_OPERATION_GRACE_MS)
     }
 }

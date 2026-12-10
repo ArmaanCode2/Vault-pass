@@ -174,7 +174,7 @@ class DatabaseMigrationTest {
 
         // Room itself must accept the migrated schema (it validates it against the entities).
         val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
         try {
@@ -265,17 +265,18 @@ class DatabaseMigrationTest {
         assertEquals(5, entriesBefore.size)
         v3Db.close()
 
-        // Room runs MIGRATION_3_4 itself and validates the result against the v4 entities.
+        // Room runs MIGRATION_3_4 and MIGRATION_4_5 itself and validates the result against the v5 entities.
         val roomDb = Room.databaseBuilder(context, AppDatabase::class.java, TEST_DB)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
         try {
             val db = roomDb.openHelper.writableDatabase
-            assertEquals(4, db.version)
+            assertEquals(5, db.version)
             assertEquals("Every entry (recycle bin included) is unchanged", entriesBefore, dumpTable(db, "vault_entries"))
             assertEquals("Every tombstone is unchanged", tombstonesBefore, dumpTable(db, "sync_tombstones"))
             assertTrue("The app link table starts empty", dumpTable(db, "autofill_app_links").isEmpty())
+            assertTrue("The app certificate table starts empty", dumpTable(db, "autofill_app_certs").isEmpty())
 
             val dao = roomDb.vaultDao()
             runBlocking {
@@ -284,6 +285,10 @@ class DatabaseMigrationTest {
                 assertTrue(dao.getAllAppLinks().isEmpty())
                 dao.insertAppLink(com.example.data.models.AutofillAppLinkEntity("com.example.bank", "00000000-0000-4000-8000-000000000001", 1L))
                 assertEquals(listOf("00000000-0000-4000-8000-000000000001"), dao.getLinkedSyncIds("com.example.bank"))
+                assertEquals(listOf("com.example.bank"), dao.getLinkedPackages("00000000-0000-4000-8000-000000000001"))
+                assertNull(dao.getAppCertPin("com.example.bank"))
+                dao.upsertAppCertPin(com.example.data.models.AutofillAppCertEntity("com.example.bank", "AB12", 2L))
+                assertEquals("AB12", dao.getAppCertPin("com.example.bank"))
             }
         } finally {
             roomDb.close()

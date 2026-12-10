@@ -7,4 +7,8 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Autofill suggestions (night values in values-night) -->
+    <color name="autofill_text_primary">#FF1F1F1F</color>
+    <color name="autofill_text_secondary">#FF5F6368</color>
+    <color name="autofill_icon">#FF3D5AFE</color>
 </resources>

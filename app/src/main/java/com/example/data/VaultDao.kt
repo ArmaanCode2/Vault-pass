@@ -53,6 +53,10 @@ interface VaultDao {
     @Query("UPDATE vault_entries SET isDeleted = 0, deletedAt = NULL WHERE id = :id")
     suspend fun restoreEntry(id: Int)
 
+    /** Live rows only. Returns the number of rows updated. */
+    @Query("UPDATE vault_entries SET isFavorite = :favorite, timestamp = :timestamp WHERE id = :id AND isDeleted = 0")
+    suspend fun setFavorite(id: Int, favorite: Boolean, timestamp: Long): Int
+
     @Query("SELECT * FROM vault_entries WHERE isDeleted = 1 ORDER BY deletedAt DESC")
     fun getRecycleBinEntries(): Flow<List<VaultEntryEntity>>
 
@@ -109,4 +113,18 @@ interface VaultDao {
 
     @Query("SELECT * FROM autofill_app_links")
     suspend fun getAllAppLinks(): List<AutofillAppLinkEntity>
+
+    @Query("SELECT packageName FROM autofill_app_links WHERE syncId = :syncId ORDER BY createdAt")
+    suspend fun getLinkedPackages(syncId: String): List<String>
+
+    @Query("DELETE FROM autofill_app_links WHERE packageName = :packageName AND syncId = :syncId")
+    suspend fun deleteAppLink(packageName: String, syncId: String)
+
+    // --- Autofill app signing certificates (local only) ---
+
+    @Query("SELECT certSha256 FROM autofill_app_certs WHERE packageName = :packageName")
+    suspend fun getAppCertPin(packageName: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAppCertPin(pin: com.example.data.models.AutofillAppCertEntity)
 }

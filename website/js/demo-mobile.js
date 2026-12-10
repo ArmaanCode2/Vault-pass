@@ -79,7 +79,7 @@
 
   /* ------------------------------------------------------------------ constants from the app */
 
-  // ui/theme/AccentColor.kt (swatch = lightPrimary, as the Settings dropdown draws it)
+  // ui/theme/AccentColor.kt (the Appearance card draws each in the current theme's primary)
   var ACCENTS = [
     { key: 'BLUE', title: 'Blue' },
     { key: 'RED', title: 'Red' },
@@ -88,8 +88,21 @@
     { key: 'ORANGE', title: 'Orange' }
   ];
 
-  // SettingsScreen.kt
-  var THEME_OPTIONS = ['System Default', 'Light Mode', 'Dark Mode'];
+  // ui/theme/FontSize.kt: the app's text size, on top of the phone's own font size
+  var FONT_SIZES = [
+    { key: 'SMALL', title: 'Small', scale: 0.85 },
+    { key: 'DEFAULT', title: 'Default', scale: 1 },
+    { key: 'LARGE', title: 'Large', scale: 1.15 },
+    { key: 'LARGEST', title: 'Largest', scale: 1.3 }
+  ];
+
+  // A stored size name; anything unknown reads as Default (FontSize.fromName)
+  function fontSizeOf(key) {
+    return FONT_SIZES.filter(function (f) { return f.key === key; })[0] || FONT_SIZES[1];
+  }
+
+  // SettingsScreen.kt / AppearanceDialog.kt. Index = SettingsRepository.THEME_MODE (3 = AMOLED)
+  var THEME_OPTIONS = ['System Default', 'Light Mode', 'Dark Mode', 'AMOLED Dark Mode'];
   var AUTO_LOCK = [
     [0, 'Immediately'],
     [30000, '30 Seconds'],
@@ -153,7 +166,7 @@
   var LIMITS = { TITLE: 200, USERNAME: 300, PASSWORD: 1000, WEBSITE: 500, NOTES: 20000, CF_KEY: 100, CF_VALUE: 2000, MAX_CF: 50, TAG: 50, MAX_TAGS: 25 };
 
   var PRIVACY_URL = 'https://github.com/ArmaanCode2/Vault-pass/blob/master/PRIVACY.md'; // util/Constants.kt
-  var DEFAULT_APP_VERSION = '2.7.0'; // app/build.gradle.kts versionName
+  var DEFAULT_APP_VERSION = '2.7.1'; // app/build.gradle.kts versionName
   var SYNC_PORT = 53853; // ui/sync/LanSyncScreen.kt default port
   var SAMPLE_PEER_IP = '192.168.1.24'; // sample data
   var RECYCLE_DAYS = 7; // repository/VaultRepository.kt cleanupRecycleBin
@@ -419,6 +432,7 @@
       // Settings (SettingsRepository.kt defaults; biometric unlock is shown turned on in this sample)
       themeMode: 2,
       accent: 'BLUE',
+      fontSize: 'DEFAULT',
       hidePasswords: true,
       biometric: true,
       biometricEnabling: false,
@@ -430,8 +444,6 @@
       exportPassword: '',
       exportConfirmation: '',
       exportPasswordVisible: false,
-      appearanceOpen: false,
-      menu: null,
       search: { active: false, query: '' },
       gen: null,
       reveal: {},
@@ -453,7 +465,6 @@
     var dialogOpenerFk = null;
     var scrollMemory = {};
     var lastOverlayId = '';
-    var revealMenu = false;
     var restoringFocus = false;
     var keyboardNav = false;
     var lastPointerDown = 0;
@@ -603,9 +614,7 @@
 
     function enterRoute(r) {
       // remember {} state in Compose starts over each time a screen enters composition
-      S.menu = null;
       if (r.name === 'generator') resetGenerator();
-      if (r.name === 'settings') S.appearanceOpen = false;
       if (r.name === 'details') S.reveal = {};
     }
 
@@ -671,7 +680,6 @@
       S.lock = { password: '', visible: false, error: null };
       S.dialog = null;
       S.sheet = null;
-      S.menu = null;
       S.form = null;
       S.stack = [{ name: 'dashboard' }];
       S.search.active = false;
@@ -788,6 +796,13 @@
       return '<div class="vpm-ring vpm-ring--' + size + '">' + svg + '<span class="vpm-ring-value">' + esc(valueText) + '</span></div>';
     }
 
+    // SecurityScoreCard.kt: the score, a divider, then what the score is made of (details)
+    function scoreCard(st, details) {
+      return '<div class="vpm-score-card"><div class="vpm-score-head">' + ring(st.score, 72, 6, st.score) +
+        '<div><div class="vpm-score-title">Security Score</div><div class="vpm-score-status">' + esc(st.status) + '</div></div></div>' +
+        '<div class="vpm-score-divider"></div>' + details + '</div>';
+    }
+
     // LinearProgressIndicator(progress) with the 1.3 gap and stop indicator, 6dp tall
     function linear(fraction, tone) {
       var pct = clamp(fraction, 0, 1) * 100;
@@ -890,12 +905,11 @@
           iconBtn('search-open', 'search', 'Search', { fk: 'dash-search' }) + iconBtn('lock', 'lock', 'Lock Vault', { fk: 'dash-lock' }) }) +
         '<div class="vpm-scroll" data-scroll="dashboard"><div class="vpm-dash-list">' +
           '<div class="vpm-dash-hero"><h2 class="vpm-dash-welcome">Welcome back</h2>' +
-            '<div class="vpm-score-card">' + ring(stats.score, 64, 4, stats.score) +
-              '<div><div class="vpm-score-title">Security Score</div><div class="vpm-score-status">' + esc(stats.status) + '</div></div></div></div>' +
-          '<div class="vpm-stats">' +
-            '<button type="button" class="vpm-stat vpm-ripple" data-act="stat-total" data-fk="stat-total"><span class="vpm-stat-count vpm-stat-count--total">' + stats.total + '</span><span class="vpm-stat-label">TOTAL</span></button>' +
-            '<button type="button" class="vpm-stat vpm-ripple" data-act="go" data-route="weak" data-fk="stat-weak"><span class="vpm-stat-count vpm-stat-count--weak">' + stats.weak + '</span><span class="vpm-stat-label">WEAK</span></button>' +
-            '<button type="button" class="vpm-stat vpm-ripple" data-act="go" data-route="reused" data-fk="stat-reused"><span class="vpm-stat-count vpm-stat-count--reused">' + stats.reused + '</span><span class="vpm-stat-label">REUSED</span></button>' +
+            scoreCard(stats, '<div class="vpm-score-counts">' +
+              '<button type="button" class="vpm-score-count vpm-ripple" data-act="stat-total" data-fk="stat-total"><span class="vpm-score-count-num vpm-score-count-num--total">' + stats.total + '</span><span class="vpm-score-count-label">TOTAL</span></button>' +
+              '<button type="button" class="vpm-score-count vpm-ripple" data-act="go" data-route="weak" data-fk="stat-weak"><span class="vpm-score-count-num' + (stats.weak > 0 ? ' vpm-score-count-num--weak' : '') + '">' + stats.weak + '</span><span class="vpm-score-count-label">WEAK</span></button>' +
+              '<button type="button" class="vpm-score-count vpm-ripple" data-act="go" data-route="reused" data-fk="stat-reused"><span class="vpm-score-count-num' + (stats.reused > 0 ? ' vpm-score-count-num--reused' : '') + '">' + stats.reused + '</span><span class="vpm-score-count-label">REUSED</span></button>' +
+            '</div>') +
           '</div>';
 
       if (favorites.length) {
@@ -954,14 +968,13 @@
         '<div class="vpm-scroll" data-scroll="security"><div class="vpm-sec-list">' +
           '<div class="vpm-sec-hero"><h2 class="vpm-sec-title">Vault Health</h2>' +
             '<p class="vpm-sec-desc">Your score is calculated based on password strength and reuse.</p>' +
-            '<div class="vpm-health-card">' + ring(st.score, 120, 12, st.score) +
-              '<div class="vpm-health-status">' + esc(st.status) + '</div></div></div>' +
-          '<div class="vpm-sec-block"><h3 class="vpm-sec-block-title">Strength Distribution</h3>' +
-            '<div class="vpm-dist-card">' +
+            scoreCard(st, '<div class="vpm-dist">' +
+              '<h3 class="vpm-dist-title">Strength Distribution</h3>' +
               '<div class="vpm-dist-row"><strong>Strong</strong><span>' + pctText(st.strong) + '</span></div>' + linear(pct(st.strong), 'primary') +
               '<div class="vpm-dist-row"><strong>Medium</strong><span>' + pctText(st.medium) + '</span></div>' + linear(pct(st.medium), 'tertiary') +
               '<div class="vpm-dist-row"><strong>Weak</strong><span>' + pctText(st.weak) + '</span></div>' + linear(pct(st.weak), 'error') +
-            '</div><div class="vpm-sec-spacer"></div></div>' +
+            '</div>') +
+          '</div>' +
           '<div class="vpm-sec-block"><h3 class="vpm-sec-block-title">Security Issues</h3>' +
             '<button type="button" class="vpm-issue vpm-ripple" data-act="go" data-route="weak" data-fk="issue-weak">' +
               '<span class="vpm-issue-badge">' + icon('warning') + '</span>' +
@@ -1156,35 +1169,15 @@
         '</' + tag + '>';
     }
 
-    function selectField(key, label, value, options) {
-      var open = S.menu === key;
-      var labelId = uidBase + '-sel-' + key;
-      var html = '<div class="vpm-select">' +
-        '<button type="button" class="vpm-select-field" data-act="menu" data-menu="' + key + '" data-fk="sel-' + key + '" aria-haspopup="listbox" aria-expanded="' + (open ? 'true' : 'false') + '" aria-labelledby="' + labelId + ' ' + labelId + '-v">' +
-          '<span class="vpm-select-label" id="' + labelId + '">' + esc(label) + '</span><span class="vpm-select-value" id="' + labelId + '-v">' + esc(value) + '</span>' + icon('arrowDropDown') +
-        '</button>';
-      if (open) {
-        html += '<div class="vpm-menu" role="listbox" aria-labelledby="' + labelId + '">' + options.map(function (o, i) {
-          return '<button type="button" role="option" class="vpm-menu-item vpm-ripple" aria-selected="' + (o.selected ? 'true' : 'false') + '" data-act="menu-pick" data-menu="' + key + '" data-value="' + esc(o.value) + '" data-fk="opt-' + key + '-' + i + '">' +
-            (o.swatch ? '<span class="vpm-swatch" data-swatch="' + o.swatch + '" aria-hidden="true"></span>' : '') + '<span>' + esc(o.label) + '</span></button>';
-        }).join('') + '</div>';
-      }
-      return html + '</div>';
-    }
-
     function renderSettings() {
       var accent = ACCENTS.filter(function (a) { return a.key === S.accent; })[0] || ACCENTS[0];
       var autoLockLabel = 'Unknown';
       AUTO_LOCK.forEach(function (o) { if (o[0] === S.autoLock) autoLockLabel = o[1]; });
       var chevron = icon('chevronRight');
 
-      var appearance = settingsRow({ key: 'appearance', act: 'appearance', attrs: 'aria-expanded="' + (S.appearanceOpen ? 'true' : 'false') + '"', title: 'APPEARANCE', sub: 'Theme and Accent Color', icon: 'palette', tone: 'primary', trail: icon(S.appearanceOpen ? 'expandLess' : 'expandMore') });
-      if (S.appearanceOpen) {
-        appearance += '<div class="vpm-appearance-panel">' +
-          selectField('theme', 'Theme', THEME_OPTIONS[S.themeMode], THEME_OPTIONS.map(function (t, i) { return { value: String(i), label: t, selected: i === S.themeMode }; })) +
-          selectField('accent', 'Accent Color', accent.title, ACCENTS.map(function (a) { return { value: a.key, label: a.title, swatch: a.key, selected: a.key === S.accent }; })) +
-          '</div>';
-      }
+      // settings_appearance_summary: "%1$s, %2$s, %3$s text"
+      var summary = (THEME_OPTIONS[S.themeMode] || THEME_OPTIONS[0]) + ', ' + accent.title + ', ' + fontSizeOf(S.fontSize).title + ' text';
+      var appearance = settingsRow({ key: 'appearance', act: 'appearance', attrs: 'aria-haspopup="dialog"', title: 'APPEARANCE', sub: summary, icon: 'palette', tone: 'primary', trail: chevron });
 
       return '<div class="vpm-page">' +
         '<header class="vpm-header">' + iconBtn('back', 'arrowBack', 'Back', { fk: 'back' }) +
@@ -1650,10 +1643,44 @@
       }).join('') + '</div>';
     }
 
+    // AppearanceDialog.kt: every choice applies at once; Close only closes the card
+    function appearanceBody() {
+      var accent = ACCENTS.filter(function (a) { return a.key === S.accent; })[0] || ACCENTS[0];
+      var size = fontSizeOf(S.fontSize);
+      var mode = S.themeMode >= 0 && S.themeMode < THEME_OPTIONS.length ? S.themeMode : 0;
+      var themes = THEME_OPTIONS.map(function (label, i) {
+        var on = i === mode;
+        return '<button type="button" role="radio" class="vpm-ap-theme vpm-ripple' + (on ? ' vpm-ap-theme--on' : '') + '" aria-checked="' + on + '" data-act="theme-pick" data-value="' + i + '" data-fk="theme-' + i + '"' + (on ? ' data-autofocus' : '') + '>' +
+          '<span class="vpm-radio' + (on ? ' vpm-radio--on' : '') + '" aria-hidden="true"></span>' +
+          '<span class="vpm-ap-theme-text"><span class="vpm-ap-theme-name">' + esc(label) + '</span>' +
+            (i === 3 ? '<span class="vpm-ap-theme-sub">Pure black background. Uses less battery on AMOLED screens.</span>' : '') + '</span>' +
+          '<span class="vpm-ap-swatch vpm-ap-swatch--' + i + '" aria-hidden="true"></span></button>';
+      }).join('');
+      var accents = ACCENTS.map(function (a) {
+        var on = a.key === accent.key;
+        return '<span class="vpm-ap-accent-cell"><button type="button" role="radio" class="vpm-ap-accent vpm-ripple' + (on ? ' vpm-ap-accent--on' : '') + '" aria-checked="' + on + '" aria-label="' + esc(a.title) + '" data-act="accent-pick" data-value="' + a.key + '" data-fk="accent-' + a.key + '" data-swatch="' + a.key + '">' +
+          icon('check', 'vpm-ap-check') + '</button></span>';
+      }).join('');
+      var sizes = FONT_SIZES.map(function (f) {
+        var on = f.key === size.key;
+        return '<button type="button" role="radio" class="vpm-ap-size vpm-ripple' + (on ? ' vpm-ap-size--on' : '') + '" aria-checked="' + on + '" aria-label="' + esc(f.title) + '" data-act="size-pick" data-value="' + f.key + '" data-fk="size-' + f.key + '">' +
+          '<span class="vpm-ap-size-a vpm-ap-size-a--' + f.key + '" aria-hidden="true">A</span></button>';
+      }).join('');
+      return '<div class="vpm-appearance">' +
+        '<div class="vpm-ap-section"><h3 class="vpm-ap-heading">Theme</h3><div role="radiogroup" aria-label="Theme">' + themes + '</div></div>' +
+        '<div class="vpm-ap-section"><div class="vpm-ap-head"><h3 class="vpm-ap-heading">Accent Color</h3><span class="vpm-ap-value">' + esc(accent.title) + '</span></div>' +
+          '<div class="vpm-ap-accents" role="radiogroup" aria-label="Accent Color">' + accents + '</div></div>' +
+        '<div class="vpm-ap-section"><div class="vpm-ap-head"><h3 class="vpm-ap-heading">Text Size</h3><span class="vpm-ap-value">' + esc(size.title) + '</span></div>' +
+          '<div class="vpm-ap-sizes" role="radiogroup" aria-label="Text Size">' + sizes + '</div></div>' +
+        '</div>';
+    }
+
     function renderDialog() {
       var d = S.dialog;
       if (!d) return '';
       switch (d.type) {
+        case 'appearance':
+          return dialogShell({ title: 'Appearance', body: appearanceBody(), actions: textBtn('dialog-close', 'Close') });
         case 'autolock':
           return dialogShell({ title: 'Choose Auto Lock Time', body: choiceList('autolock-pick', AUTO_LOCK, S.autoLock), actions: textBtn('dialog-close', 'Cancel') });
         case 'export':
@@ -1759,7 +1786,6 @@
     function openDialog(d) {
       dialogOpenerFk = focusKeyOf(document.activeElement);
       S.dialog = d;
-      S.menu = null;
       pendingFocus = '__dialog__';
       render();
     }
@@ -1803,7 +1829,7 @@
 
     function resolvedDark() {
       if (S.themeMode === 1) return false;
-      if (S.themeMode === 2) return true;
+      if (S.themeMode === 2 || S.themeMode === 3) return true;
       return !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
     }
 
@@ -1833,6 +1859,10 @@
       saveScroll();
       root.setAttribute('data-theme', resolvedDark() ? 'dark' : 'light');
       root.setAttribute('data-accent', S.accent);
+      // AMOLED is the dark theme on black (Theme.kt AmoledColorScheme)
+      if (S.themeMode === 3) root.setAttribute('data-amoled', ''); else root.removeAttribute('data-amoled');
+      // The text size scales every type token in css/demo-mobile.css (Type.kt Typography.scaled)
+      root.style.setProperty('--vpm-ts', String(fontSizeOf(S.fontSize).scale));
       appEl.innerHTML = screenHtml();
       // The same dialog or sheet drawn again (e.g. the eye in Secure Export, or a sync arriving) keeps
       // still; only a newly opened one plays its entry animation.
@@ -1846,11 +1876,6 @@
       applySizes(appEl);
       appEl.querySelectorAll('[data-slider]').forEach(paintSlider);
       restoreScroll();
-      if (revealMenu) {
-        revealMenu = false;
-        revealInScroll(appEl.querySelector('.vpm-menu'));
-      }
-
       var want = pendingFocus;
       pendingFocus = null;
       var target = null;
@@ -1874,24 +1899,6 @@
           try { target.setSelectionRange(caret[0], caret[1]); } catch (err) { /* not a text field */ }
         }
       }
-    }
-
-    // ExposedDropdownMenu is a popup that always fits on screen; here the menu lives in the scrolling
-    // content, so the content scrolls just enough to show every option above the navigation bar.
-    // offsetTop is layout-based, so the site's scale() transform does not affect it.
-    function revealInScroll(el) {
-      if (!el) return;
-      var sc = el.closest('[data-scroll]');
-      if (!sc) return;
-      var y = 0;
-      var n = el;
-      while (n && n !== sc) {
-        y += n.offsetTop;
-        n = n.offsetParent;
-      }
-      if (n !== sc) return;
-      var bottom = y + el.offsetHeight + 8;
-      if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTop = bottom - sc.clientHeight;
     }
 
     // Sizes that depend on data are set through the CSSOM, so the markup has no style attributes
@@ -2074,25 +2081,22 @@
         render();
       },
 
-      appearance: function () { S.appearanceOpen = !S.appearanceOpen; S.menu = null; render(); },
-      menu: function (el) {
-        var key = el.getAttribute('data-menu');
-        S.menu = S.menu === key ? null : key;
-        if (S.menu) {
-          var sel = key === 'theme' ? String(S.themeMode) : S.accent;
-          var opts = key === 'theme' ? THEME_OPTIONS.map(function (t, i) { return String(i); }) : ACCENTS.map(function (a) { return a.key; });
-          pendingFocus = 'opt-' + key + '-' + Math.max(0, opts.indexOf(sel));
-          revealMenu = true;
-        }
+      appearance: function () { openDialog({ type: 'appearance' }); },
+      // Each choice applies at once and the card stays open (AppearanceDialog.kt)
+      'theme-pick': function (el) {
+        S.themeMode = clamp(parseInt(el.getAttribute('data-value'), 10) || 0, 0, THEME_OPTIONS.length - 1);
+        pendingFocus = 'theme-' + S.themeMode;
         render();
       },
-      'menu-pick': function (el) {
-        var key = el.getAttribute('data-menu');
-        var v = el.getAttribute('data-value');
-        if (key === 'theme') S.themeMode = clamp(parseInt(v, 10) || 0, 0, 2);
-        else S.accent = v;
-        S.menu = null;
-        pendingFocus = 'sel-' + key;
+      'accent-pick': function (el) {
+        var a = ACCENTS.filter(function (x) { return x.key === el.getAttribute('data-value'); })[0];
+        if (a) S.accent = a.key;
+        pendingFocus = 'accent-' + S.accent;
+        render();
+      },
+      'size-pick': function (el) {
+        S.fontSize = fontSizeOf(el.getAttribute('data-value')).key;
+        pendingFocus = 'size-' + S.fontSize;
         render();
       },
       'autolock-open': function () { openDialog({ type: 'autolock' }); },
@@ -2283,12 +2287,8 @@
       if (!t || !t.closest) return;
       var el = t.closest('[data-act]');
       if (el && (!root.contains(el) || el.disabled || el.tagName === 'A')) el = null;
-      // Menus and the generator popover close on a click anywhere else in the demo.
+      // The generator popover closes on a click anywhere else in the demo.
       var dismissed = false;
-      if (S.menu && !t.closest('.vpm-select')) {
-        S.menu = null;
-        dismissed = true;
-      }
       if (S.form && S.form.pop && !t.closest('[data-genpop]') && !t.closest('[data-act="gen-pop"]')) {
         S.form.pop = false;
         dismissed = true;
@@ -2400,7 +2400,6 @@
       if (ev.key === 'Escape') {
         if (S.sheet) { ev.preventDefault(); cancelSheet(); return; }
         if (S.dialog) { ev.preventDefault(); actions['dialog-close'](); return; }
-        if (S.menu) { ev.preventDefault(); var m = S.menu; S.menu = null; pendingFocus = 'sel-' + m; render(); return; }
         if (S.form && S.form.pop) { ev.preventDefault(); S.form.pop = false; pendingFocus = 'gen-pop'; render(); return; }
         if (!S.locked && top().name === 'dashboard' && S.search.active) { ev.preventDefault(); actions['search-close'](); return; }
         return;
@@ -2414,15 +2413,6 @@
         if (!overlayEl.contains(cur)) { ev.preventDefault(); first.focus(); }
         else if (ev.shiftKey && cur === first) { ev.preventDefault(); last.focus(); }
         else if (!ev.shiftKey && cur === last) { ev.preventDefault(); first.focus(); }
-        return;
-      }
-      if (S.menu && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
-        var items = Array.prototype.slice.call(appEl.querySelectorAll('.vpm-menu-item'));
-        if (!items.length) return;
-        ev.preventDefault();
-        var idx = items.indexOf(document.activeElement);
-        idx = ev.key === 'ArrowDown' ? (idx + 1) % items.length : (idx <= 0 ? items.length - 1 : idx - 1);
-        items[idx].focus();
         return;
       }
       if (ev.key === 'Enter') {
@@ -2505,7 +2495,6 @@
         S.dialog = null;
         dropSheet();
         S.form = null;
-        S.menu = null;
         S.stack = stack;
         enterRoute(top());
         if (S.locked) {

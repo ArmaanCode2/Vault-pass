@@ -327,8 +327,9 @@ class VaultRepository(
         }
     }
 
+    /** A live entry; null when it doesn't exist or is in the recycle bin (the DAO still reads those). */
     suspend fun getEntryById(id: Int): VaultEntry? = withContext(Dispatchers.IO) {
-        val entity = vaultDao.getEntryById(id) ?: return@withContext null
+        val entity = vaultDao.getEntryById(id)?.takeIf { !it.isDeleted } ?: return@withContext null
         decryptEntity(entity)
     }
 
@@ -361,23 +362,42 @@ class VaultRepository(
         if (entry.isDecryptionFailed) {
             throw IllegalStateException("Cannot update an entry that failed decryption. Preventing data loss.")
         }
-        vaultDao.updateEntry(encryptEntry(withStoredSyncId(entry)))
+        database.withTransaction {
+            vaultDao.updateEntry(encryptEntry(withStoredState(entry)))
+        }
         if (cryptoManager.hasKey()) {
             refreshActiveCache()
         }
     }
 
     suspend fun updateEntries(entries: List<VaultEntry>) = withContext(Dispatchers.IO) {
-        val entities = entries.map {
-            if (it.isDecryptionFailed) {
-                throw IllegalStateException("Cannot update an entry that failed decryption. Preventing data loss.")
+        database.withTransaction {
+            val entities = entries.map {
+                if (it.isDecryptionFailed) {
+                    throw IllegalStateException("Cannot update an entry that failed decryption. Preventing data loss.")
+                }
+                encryptEntry(withStoredState(it))
             }
-            encryptEntry(withStoredSyncId(it))
+            vaultDao.updateEntries(entities)
         }
-        vaultDao.updateEntries(entities)
         if (cryptoManager.hasKey()) {
             refreshActiveCache()
         }
+    }
+
+    /**
+     * Stars or unstars a live entry. Only that flag and the timestamp change (sync sends the
+     * timestamp as the entry's updatedAt, so the change syncs like any other edit). Returns false,
+     * changing nothing, when the entry is gone or in the recycle bin; throws
+     * [VaultLockedException] while the vault is locked.
+     */
+    suspend fun setFavorite(id: Int, favorite: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!cryptoManager.hasKey()) throw VaultLockedException()
+        val updated = vaultDao.setFavorite(id, favorite, System.currentTimeMillis()) > 0
+        if (cryptoManager.hasKey()) {
+            refreshActiveCache()
+        }
+        updated
     }
 
     suspend fun deleteEntry(id: Int) = withContext(Dispatchers.IO) {
@@ -453,10 +473,14 @@ class VaultRepository(
         return entry.copy(syncId = newSyncId())
     }
 
-    /** Editing never changes an entry's syncId (only the sync merge renames it). */
-    private suspend fun withStoredSyncId(entry: VaultEntry): VaultEntry {
-        val stored = vaultDao.getSyncIdById(entry.id) ?: return entry
-        return if (stored == entry.syncId) entry else entry.copy(syncId = stored)
+    /**
+     * Editing never changes an entry's syncId (only the sync merge renames it) or its recycle-bin
+     * state (only delete, restore and the sync merge do): both come from the stored row. An edit
+     * that reaches a binned row (e.g. a sync binned it while the editor was open) stays in the bin.
+     */
+    private suspend fun withStoredState(entry: VaultEntry): VaultEntry {
+        val stored = vaultDao.getEntryById(entry.id) ?: return entry
+        return entry.copy(syncId = stored.syncId, isDeleted = stored.isDeleted, deletedAt = stored.deletedAt)
     }
 
     private fun tombstoneFor(entity: VaultEntryEntity, now: Long): SyncTombstoneEntity? =
@@ -562,6 +586,25 @@ class VaultRepository(
     suspend fun linkedAutofillSyncIds(packageName: String): Set<String> = withContext(Dispatchers.IO) {
         if (!AutofillCredentialMatcher.canLinkPackage(packageName)) return@withContext emptySet()
         vaultDao.getLinkedSyncIds(packageName).toSet()
+    }
+
+    /** The apps linked to the entry [syncId], oldest link first. */
+    suspend fun linkedAutofillPackages(syncId: String): List<String> = withContext(Dispatchers.IO) {
+        if (syncId.isEmpty()) emptyList() else vaultDao.getLinkedPackages(syncId)
+    }
+
+    /** Removes the link between [packageName] and the entry [syncId] (the app is no longer offered that entry). */
+    suspend fun unlinkAutofillApp(packageName: String, syncId: String) = withContext(Dispatchers.IO) {
+        vaultDao.deleteAppLink(packageName, syncId)
+    }
+
+    /** The signing-certificate pin of [packageName] (see AppSignatureCheck), or null when none is stored. */
+    suspend fun autofillAppCertPin(packageName: String): String? = withContext(Dispatchers.IO) {
+        vaultDao.getAppCertPin(packageName)
+    }
+
+    suspend fun setAutofillAppCertPin(packageName: String, pin: String) = withContext(Dispatchers.IO) {
+        vaultDao.upsertAppCertPin(com.example.data.models.AutofillAppCertEntity(packageName, pin, System.currentTimeMillis()))
     }
 
     private fun encryptEntry(entry: VaultEntry): VaultEntryEntity {

@@ -117,7 +117,9 @@ object RecommendationEngine {
 
 object SecurityAnalyzer {
 
-    fun analyze(entries: List<VaultEntry>): SecurityStats {
+    fun analyze(allEntries: List<VaultEntry>): SecurityStats {
+        // A passkey-only login has no password to rate: it is neither missing one nor weak.
+        val entries = allEntries.filterNot { it.password.isEmpty() && com.example.domain.models.EntryPasskeys.has(it) }
         if (entries.isEmpty()) return SecurityStats.Empty
         
         val total = entries.size

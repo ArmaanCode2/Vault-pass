@@ -52,7 +52,7 @@ fun SecurityScreen(viewModel: VaultViewModel, navController: NavController) {
             contentPadding = PaddingValues(bottom = 88.dp)
         ) {
             
-            // Welcome & Security Score
+            // Security Score, with the strength distribution in the same card
             item {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.security_vault_health), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
@@ -60,86 +60,14 @@ fun SecurityScreen(viewModel: VaultViewModel, navController: NavController) {
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp).fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(120.dp)) {
-                                CircularProgressIndicator(
-                                    progress = { (securityStats?.securityScore ?: 0) / 100f },
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    strokeWidth = 12.dp
-                                )
-                                Text(
-                                    (securityStats?.securityScore ?: 0).toString(), 
-                                    style = MaterialTheme.typography.displayMedium, 
-                                    fontWeight = FontWeight.Bold, 
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(securityStats?.securityStatus ?: stringResource(R.string.dashboard_analyzing), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.SemiBold)
-                        }
+                    SecurityScoreCard(score = securityStats?.securityScore, status = securityStats?.securityStatus) {
+                        StrengthDistribution(
+                            total = securityStats?.totalPasswords ?: 0,
+                            strong = securityStats?.strongPasswordCount ?: 0,
+                            medium = securityStats?.mediumPasswordCount ?: 0,
+                            weak = securityStats?.weakPasswordCount ?: 0
+                        )
                     }
-                }
-            }
-
-            // Password Strength Distribution
-            item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text(stringResource(R.string.security_strength_distribution), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-                    
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            val total = securityStats?.totalPasswords ?: 0
-                            val weak = securityStats?.weakPasswordCount ?: 0
-                            val medium = securityStats?.mediumPasswordCount ?: 0
-                            val strong = securityStats?.strongPasswordCount ?: 0
-
-                            val weakPct = if (total > 0) (weak.toFloat() / total) else 0f
-                            val mediumPct = if (total > 0) (medium.toFloat() / total) else 0f
-                            val strongPct = if (total > 0) (strong.toFloat() / total) else 0f
-                            
-                            // Strong
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(R.string.security_strong), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("$strong (${(strongPct * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            LinearProgressIndicator(progress = { strongPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-                            Spacer(modifier = Modifier.height(12.dp))
-                            
-                            // Medium
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(R.string.security_medium), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("$medium (${(mediumPct * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            LinearProgressIndicator(progress = { mediumPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = MaterialTheme.colorScheme.tertiary, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-                            Spacer(modifier = Modifier.height(12.dp))
-                            
-                            // Weak
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(R.string.security_weak), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("$weak (${(weakPct * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            LinearProgressIndicator(progress = { weakPct }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = MaterialTheme.colorScheme.error, trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-                        }
-                    }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
 

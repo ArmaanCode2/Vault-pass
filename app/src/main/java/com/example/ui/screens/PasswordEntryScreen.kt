@@ -47,6 +47,10 @@ import com.example.domain.security.PasswordGenerator
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.example.domain.models.CustomField
+import com.example.domain.models.EntryTotp
+import com.example.domain.models.EntryWebsites
+import com.example.domain.models.ReservedFields
+import com.example.domain.security.Totp
 import com.example.domain.models.VaultEntry
 import com.example.ui.VaultViewModel
 import com.vaultpass.synccore.EntryLimits
@@ -65,8 +69,12 @@ fun PasswordEntryScreen(
 ) {
     val hidePasswordsByDefault by viewModel.settingsRepository.hidePasswordsByDefault.collectAsStateWithLifecycle(initialValue = true)
     
+    // The entry whose values the fields below hold. They survive a rotation; reloading the entry
+    // then must not overwrite what the user typed, nor hide the form behind a spinner (F24).
+    var loadedEntryId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val fieldsLoaded = entryId != null && loadedEntryId == entryId
     var existingEntry by remember { mutableStateOf<VaultEntry?>(null) }
-    var isLoading by remember { mutableStateOf(entryId != null) }
+    var isLoading by remember { mutableStateOf(entryId != null && !fieldsLoaded) }
 
     var title by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
@@ -81,6 +89,24 @@ fun PasswordEntryScreen(
             restore = { Json.decodeFromString<List<CustomField>>(it) }
         )
     ) { mutableStateOf(emptyList<CustomField>()) }
+    // Extra websites (autofill matches on all of them), kept apart from the other custom fields while editing.
+    var extraWebsites by rememberSaveable(
+        stateSaver = listSaver(
+            save = { it },
+            restore = { it }
+        )
+    ) { mutableStateOf(emptyList<String>()) }
+    // The 2FA (TOTP) setup link, empty for none; other "vp:" fields are kept untouched.
+    var totpUri by rememberSaveable { mutableStateOf("") }
+    var keptReserved by rememberSaveable(
+        stateSaver = Saver(
+            save = { Json.encodeToString(it) },
+            restore = { Json.decodeFromString<List<CustomField>>(it) }
+        )
+    ) { mutableStateOf(emptyList<CustomField>()) }
+    var showTotpScanner by rememberSaveable { mutableStateOf(false) }
+    var confirmTotpRemove by rememberSaveable { mutableStateOf(false) }
+    var showTotpKeyDialog by rememberSaveable { mutableStateOf(false) }
     var tags by rememberSaveable(
         stateSaver = listSaver(
             save = { it },
@@ -95,7 +121,10 @@ fun PasswordEntryScreen(
     var passwordVisible by rememberSaveable { mutableStateOf(!hidePasswordsByDefault) }
     var showDeleteConfirm by rememberSaveable { mutableStateOf(false) }
     var showDiscardConfirm by rememberSaveable { mutableStateOf(false) }
-    var isSaving by rememberSaveable { mutableStateOf(false) }
+    // Identifies this editor's save in the view model; kept across a rotation.
+    val saveToken = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val editorSave by viewModel.editorSave.collectAsStateWithLifecycle()
+    val isSaving = editorSave?.let { it.token == saveToken && !it.done } == true
     var showSaveError by rememberSaveable { mutableStateOf(false) }
 
     var showGeneratorPopover by rememberSaveable { mutableStateOf(false) }
@@ -129,11 +158,23 @@ fun PasswordEntryScreen(
         passwordVisible = true
     }
 
+    val context = LocalContext.current
+
     LaunchedEffect(entryId) {
         if (entryId != null) {
             val loaded = viewModel.getEntryById(entryId)
+            if (loaded == null) {
+                // Gone or in the recycle bin: a blank form saved here would overwrite the stored entry.
+                // On the main thread: both need it, and the load may resume elsewhere in tests.
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                    Toast.makeText(context, R.string.entry_no_longer_available, Toast.LENGTH_SHORT).show()
+                    navController.popBackStack()
+                }
+                return@LaunchedEffect
+            }
+            // Loaded every time: unsaved-changes checks compare the fields with it.
             existingEntry = loaded
-            if (loaded != null) {
+            if (loadedEntryId != entryId) {
                 title = loaded.title
                 username = loaded.username
                 password = loaded.password
@@ -141,14 +182,19 @@ fun PasswordEntryScreen(
                 notes = loaded.notes
                 category = loaded.category
                 isFavorite = loaded.isFavorite
-                customFields = loaded.customFields
+                customFields = ReservedFields.visible(loaded.customFields)
+                extraWebsites = loaded.customFields.filter { EntryWebsites.isExtraWebsite(it) }.map { it.value }
+                totpUri = loaded.customFields.firstOrNull { EntryTotp.isTotpField(it) }?.value.orEmpty()
+                keptReserved = loaded.customFields.filter {
+                    ReservedFields.isReserved(it) && !EntryWebsites.isExtraWebsite(it) && !EntryTotp.isTotpField(it)
+                }
                 tags = loaded.tags
+                loadedEntryId = entryId
             }
         }
         isLoading = false
     }
 
-    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     if (isLoading) {
@@ -164,17 +210,87 @@ fun PasswordEntryScreen(
 
     val isEditing = entryId != null
 
+    LaunchedEffect(editorSave) {
+        val save = editorSave
+        if (save == null || save.token != saveToken || !save.done) return@LaunchedEffect
+        viewModel.clearEditorSave(saveToken)
+        if (save.success) navController.popBackStack() else showSaveError = true
+    }
+
     val hasUnsavedChanges = if (isEditing) {
         existingEntry?.let { orig ->
             title != orig.title || username != orig.username ||
             password != orig.password || website != orig.website ||
             notes != orig.notes || category != orig.category ||
             isFavorite != orig.isFavorite ||
-            customFields != orig.customFields || tags != orig.tags
-        } ?: false
+            customFields != ReservedFields.visible(orig.customFields) ||
+            extraWebsites != orig.customFields.filter { EntryWebsites.isExtraWebsite(it) }.map { it.value } ||
+            totpUri != orig.customFields.firstOrNull { EntryTotp.isTotpField(it) }?.value.orEmpty() ||
+            tags != orig.tags
+        } ?: fieldsLoaded // Restored edits, before the reload: guard them
     } else {
         title.isNotBlank() || username.isNotBlank() || password.isNotBlank() ||
-        website.isNotBlank() || notes.isNotBlank() || customFields.isNotEmpty()
+        website.isNotBlank() || notes.isNotBlank() || customFields.isNotEmpty() || extraWebsites.any { it.isNotBlank() } ||
+        totpUri.isNotEmpty()
+    }
+
+    if (showTotpScanner) {
+        TotpQrScanner(
+            onScanned = { config ->
+                totpUri = config.toUri()
+                showTotpScanner = false
+            },
+            onCancel = { showTotpScanner = false }
+        )
+    }
+    if (confirmTotpRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmTotpRemove = false },
+            title = { Text(stringResource(R.string.totp_remove_title)) },
+            text = { Text(stringResource(R.string.totp_remove_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    totpUri = ""
+                    confirmTotpRemove = false
+                }) { Text(stringResource(R.string.totp_remove)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmTotpRemove = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+    if (showTotpKeyDialog) {
+        var keyText by remember { mutableStateOf("") }
+        val parsed = Totp.parse(keyText)
+        AlertDialog(
+            onDismissRequest = { showTotpKeyDialog = false },
+            title = { Text(stringResource(R.string.totp_enter_key)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.totp_key_help), style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = keyText,
+                        onValueChange = { keyText = it },
+                        singleLine = true,
+                        isError = keyText.isNotBlank() && parsed == null,
+                        supportingText = { if (keyText.isNotBlank() && parsed == null) Text(stringResource(R.string.totp_key_invalid)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = parsed != null, onClick = {
+                    parsed?.let { config ->
+                        // A bare key carries no name: the entry's title stands in for the issuer.
+                        totpUri = (if (config.issuer == null && title.isNotBlank()) config.copy(issuer = title.trim()) else config).toUri()
+                    }
+                    showTotpKeyDialog = false
+                }) { Text(stringResource(R.string.common_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTotpKeyDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
     }
 
     BackHandler(enabled = hasUnsavedChanges) {
@@ -194,14 +310,17 @@ fun PasswordEntryScreen(
         else if (it.value.length > EntryLimits.CUSTOM_FIELD_VALUE) "Value: ${EntryLimits.tooLong(EntryLimits.CUSTOM_FIELD_VALUE)}"
         else null
     }
-    val customFieldsFull = customFields.size >= EntryLimits.MAX_CUSTOM_FIELDS
-    val hasCustomFieldsError = customFieldsErrors.any { it != null } || customFields.size > EntryLimits.MAX_CUSTOM_FIELDS
+    // Extra websites are stored as custom fields, so they count towards the same limit.
+    val reservedCount = extraWebsites.size + keptReserved.size + (if (totpUri.isNotEmpty()) 1 else 0)
+    val customFieldsFull = customFields.size + reservedCount >= EntryLimits.MAX_CUSTOM_FIELDS
+    val hasCustomFieldsError = customFieldsErrors.any { it != null } || customFields.size + reservedCount > EntryLimits.MAX_CUSTOM_FIELDS
+    val extraWebsiteErrors = extraWebsites.map { if (it.length > EntryLimits.WEBSITE) EntryLimits.tooLong(EntryLimits.WEBSITE) else null }
 
     val tagsFull = tags.size >= EntryLimits.MAX_TAGS
     val tagError = if (tags.any { it.length > EntryLimits.TAG }) EntryLimits.tooLong(EntryLimits.TAG) else null
 
     val hasErrors = titleError != null || usernameError != null || passwordError != null || websiteError != null ||
-        notesError != null || hasCustomFieldsError || tagError != null
+        notesError != null || hasCustomFieldsError || tagError != null || extraWebsiteErrors.any { it != null }
 
     val saveEntry = {
         if (!hasErrors && !isSaving) {
@@ -214,24 +333,15 @@ fun PasswordEntryScreen(
                 website = website.trim(),
                 notes = notes,
                 category = category.takeIf { it.isNotBlank() } ?: "Personal",
-                customFields = customFields,
+                // The setup text goes back exactly as loaded (or as newly set), also when VaultPass can't read it.
+                customFields = EntryTotp.withRaw(
+                    EntryWebsites.combine(customFields + keptReserved, extraWebsites),
+                    totpUri
+                ),
                 tags = tags,
                 isFavorite = isFavorite
             )
-            isSaving = true
-            coroutineScope.launch {
-                val success = if (isEditing) {
-                    viewModel.updateEntrySync(newEntry)
-                } else {
-                    viewModel.addEntrySync(newEntry)
-                }
-                isSaving = false
-                if (success) {
-                    navController.popBackStack()
-                } else {
-                    showSaveError = true
-                }
-            }
+            viewModel.saveFromEditor(saveToken, newEntry, isEditing)
         }
         Unit
     }
@@ -343,6 +453,37 @@ fun PasswordEntryScreen(
                             errorMessage = websiteError,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
                         )
+                        extraWebsites.forEachIndexed { index, extra ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    EntryTextField(
+                                        label = stringResource(R.string.entry_extra_website),
+                                        value = extra,
+                                        onValueChange = { value ->
+                                            extraWebsites = extraWebsites.toMutableList().also { it[index] = value }
+                                        },
+                                        icon = Icons.Default.Language,
+                                        placeholder = stringResource(R.string.entry_website_placeholder),
+                                        isError = extraWebsiteErrors.getOrNull(index) != null,
+                                        errorMessage = extraWebsiteErrors.getOrNull(index),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next)
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    extraWebsites = extraWebsites.toMutableList().also { it.removeAt(index) }
+                                }) {
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.entry_remove_website))
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = { extraWebsites = extraWebsites + "" },
+                            enabled = !customFieldsFull
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.entry_add_website))
+                        }
                     }
                 }
 
@@ -533,6 +674,71 @@ fun PasswordEntryScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Two-factor (TOTP) Card
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.5f)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.totp_section_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        val totpConfig = Totp.parse(totpUri)
+                        if (totpUri.isNotEmpty() && totpConfig == null) {
+                            // Kept as it is (it may come from VaultPass Desktop); only removed on purpose.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.totp_unreadable),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { confirmTotpRemove = true }) { Text(stringResource(R.string.totp_remove)) }
+                            }
+                        } else if (totpConfig != null) {
+                            var now by remember { mutableStateOf(System.currentTimeMillis()) }
+                            LaunchedEffect(totpConfig) {
+                                while (true) {
+                                    now = System.currentTimeMillis()
+                                    kotlinx.coroutines.delay(1000 - now % 1000)
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        Totp.formatForDisplay(Totp.code(totpConfig, now)),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                                    )
+                                    val label = listOfNotNull(totpConfig.issuer, totpConfig.account).joinToString(" · ")
+                                    Text(
+                                        if (label.isEmpty()) stringResource(R.string.totp_seconds_left, Totp.secondsRemaining(totpConfig, now))
+                                        else "$label · " + stringResource(R.string.totp_seconds_left, Totp.secondsRemaining(totpConfig, now)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { confirmTotpRemove = true }) { Text(stringResource(R.string.totp_remove)) }
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { showTotpScanner = true }, enabled = !customFieldsFull) {
+                                    Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(stringResource(R.string.totp_scan_qr))
+                                }
+                                OutlinedButton(onClick = { showTotpKeyDialog = true }, enabled = !customFieldsFull) {
+                                    Text(stringResource(R.string.totp_enter_key))
+                                }
+                            }
+                        }
+                        if (totpUri.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.totp_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -800,7 +1006,7 @@ fun PasswordEntryScreen(
                 TextButton(onClick = {
                     entryId?.let { viewModel.deleteEntry(it) }
                     showDeleteConfirm = false
-                    navController.popBackStack()
+                    popAfterEntryDelete(navController)
                     Unit
                 }) {
                     Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
@@ -846,6 +1052,22 @@ fun PasswordEntryScreen(
                 }
             }
         )
+    }
+}
+
+/** Route of the entry details page in the NavHost (VaultApp). */
+internal const val ENTRY_DETAILS_ROUTE = "entry_details/{entryId}"
+
+/**
+ * Leaves the editor after it deleted its entry. When it was opened from that entry's details page,
+ * that page goes too: it would show the entry just moved to the recycle bin (the delete is still
+ * running, so its reload can't be relied on to notice).
+ */
+internal fun popAfterEntryDelete(navController: NavController) {
+    if (navController.previousBackStackEntry?.destination?.route == ENTRY_DETAILS_ROUTE) {
+        navController.popBackStack(ENTRY_DETAILS_ROUTE, inclusive = true)
+    } else {
+        navController.popBackStack()
     }
 }
 

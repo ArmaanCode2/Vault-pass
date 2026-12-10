@@ -56,6 +56,8 @@ class ExportFlowTest {
             }
         }
 
+        override fun openForReading(): java.io.InputStream = java.io.ByteArrayInputStream(content)
+
         override fun delete() {
             deleted = true
         }
@@ -113,6 +115,7 @@ class ExportFlowTest {
         val report = viewModel.exportTo(doc, "vpex")
 
         assertTrue(report.outcome is ExportOutcome.Written)
+        assertTrue("Read back and identical", (report.outcome as ExportOutcome.Written).checked)
         assertEquals("Cleared after a successful attempt", "", viewModel.exportPassword.value)
         val decrypted = CryptoManager.decryptBackup(Base64.decode(String(doc.content, Charsets.UTF_8), Base64.NO_WRAP), "Backup-Pass-99")
         assertNotNull(decrypted)
@@ -159,6 +162,21 @@ class ExportFlowTest {
 
         assertTrue(report.outcome is ExportOutcome.Written)
         assertEquals("Next-Backup-77", viewModel.exportPassword.value)
+    }
+
+    @Test
+    fun aDialogOpenedDuringAnExport_doesNotShowItsPassword() = runBlocking {
+        viewModel.setExportPassword("Backup-Pass-99")
+        var seenWhileWriting: String? = null
+        val doc = object : ExportDocument by FreshDocument() {
+            override fun openForWriting(mode: String): OutputStream {
+                seenWhileWriting = viewModel.exportPassword.value
+                return ByteArrayOutputStream()
+            }
+        }
+        viewModel.exportTo(doc, "vpex")
+
+        assertEquals("Taken for the attempt when it starts", "", seenWhileWriting)
     }
 
     @Test

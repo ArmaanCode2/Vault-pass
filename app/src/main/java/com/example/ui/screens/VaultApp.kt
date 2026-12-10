@@ -105,7 +105,7 @@ fun VaultApp(
                     composable("recycle_bin") {
                         RecycleBinScreen(viewModel = viewModel, navController = navController)
                     }
-                    composable("entry_details/{entryId}") { backStackEntry ->
+                    composable(ENTRY_DETAILS_ROUTE) { backStackEntry ->
                         val id = backStackEntry.arguments?.getString("entryId")?.toIntOrNull()
                         PasswordDetailsScreen(viewModel = viewModel, navController = navController, entryId = id)
                     }

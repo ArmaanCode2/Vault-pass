@@ -1,5 +1,6 @@
 package com.example.service
 
+import com.example.domain.models.EntryWebsites
 import com.example.domain.models.VaultEntry
 
 /**
@@ -10,8 +11,10 @@ import com.example.domain.models.VaultEntry
  *   entry matches on the exact host (200) or on the same registrable domain per the Public Suffix List (150).
  *   On an http:// page (webScheme known) only entries saved with an explicit http:// URL match.
  *   Any other app's webDomain is ignored: an app can put any domain into its view structure.
+ *   An entry matches on any of its websites (the main one and the extra ones, see [EntryWebsites]). A related site
+ *   (Apple's shared-credentials list, [RelatedSites]) scores 100 and is offered with the site the login was saved for.
  * - Native apps: entries the user linked to the requesting package (picked once through "Search VaultPass…",
- *   stored locally in autofill_app_links) and entries whose website is exactly `androidapp://<requesting package>`.
+ *   stored locally in autofill_app_links) and entries with the website `androidapp://<requesting package>`.
  *   Browsers are never linked, and links stored for a browser package are ignored. An app that is not verified
  *   but uses a known browser's package name ([BROWSER_PACKAGE_NAMES]) gets nothing.
  *
@@ -23,6 +26,7 @@ object AutofillCredentialMatcher {
     const val SCORE_EXACT_HOST = 200
     const val SCORE_SAME_SITE = 150
     const val SCORE_LINKED_APP = 200
+    const val SCORE_RELATED_SITE = 100
 
     /**
      * Package names of browsers, used only to refuse app links and to give an unverified app using one of these
@@ -61,10 +65,12 @@ object AutofillCredentialMatcher {
     private val SCHEME_PREFIX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
     private val ASCII_HOST = Regex("^[a-z0-9_-]+(\\.[a-z0-9_-]+)*$")
 
+    /** [relatedSite]: for a related-site match, the site the login was saved for (shown with the suggestion). */
     data class ScoredEntry(
         val entry: VaultEntry,
         val score: Int,
-        val reason: String
+        val reason: String,
+        val relatedSite: String? = null
     )
 
     /** What a fill request is for, after deciding whether its webDomain can be trusted. */
@@ -146,37 +152,69 @@ object AutofillCredentialMatcher {
         entry: VaultEntry,
         target: Target,
         publicSuffixList: PublicSuffixList?
-    ): Pair<Int, String> {
-        if (entry.isDecryptionFailed) return Pair(0, "Decryption failed")
+    ): Pair<Int, String> = scoreEntry(entry, target, publicSuffixList, null).let { it.score to it.reason }
+
+    /**
+     * The best match of [entry] over its websites; [relatedSites]: sites whose logins may be offered on the page
+     * (registrable domains or hosts), or null for none.
+     */
+    private fun scoreEntry(
+        entry: VaultEntry,
+        target: Target,
+        publicSuffixList: PublicSuffixList?,
+        relatedSites: Set<String>?
+    ): ScoredEntry {
+        if (entry.isDecryptionFailed) return ScoredEntry(entry, 0, "Decryption failed")
+        val websites = EntryWebsites.all(entry)
 
         return when (target) {
             is Target.Web -> {
-                val entryHost = extractHost(entry.website) ?: return Pair(0, "No match")
-                // An http:// page only gets entries the user saved for http:// (https or no scheme: not offered).
-                if (target.scheme == "http" && !hasExplicitHttpScheme(entry.website)) {
-                    return Pair(0, "Page is http, entry is not saved for http")
+                var best = ScoredEntry(entry, 0, "No match")
+                for (website in websites) {
+                    val scored = scoreWebsite(entry, website, target, publicSuffixList, relatedSites)
+                    if (scored.score > best.score || (best.score == 0 && scored.reason != "No match")) best = scored
                 }
-                if (sameHostKey(entryHost) == sameHostKey(target.host)) {
-                    return Pair(SCORE_EXACT_HOST, "Exact host match (Score $SCORE_EXACT_HOST)")
-                }
-                val requestSite = publicSuffixList?.registrableDomain(target.host)
-                val entrySite = publicSuffixList?.registrableDomain(entryHost)
-                if (requestSite != null && requestSite == entrySite) {
-                    Pair(SCORE_SAME_SITE, "Same registrable domain $requestSite (Score $SCORE_SAME_SITE)")
-                } else {
-                    Pair(0, "No match")
-                }
+                best
             }
             // Native apps: explicit associations only (androidapp:// website or a stored link), nothing fuzzy.
             is Target.App -> when {
-                linkedAppPackage(entry.website) == target.packageName ->
-                    Pair(SCORE_LINKED_APP, "Linked Android app (Score $SCORE_LINKED_APP)")
+                websites.any { linkedAppPackage(it) == target.packageName } ->
+                    ScoredEntry(entry, SCORE_LINKED_APP, "Linked Android app (Score $SCORE_LINKED_APP)")
                 entry.syncId.isNotEmpty() && entry.syncId in target.linkedSyncIds ->
-                    Pair(SCORE_LINKED_APP, "Linked to this app by the user (Score $SCORE_LINKED_APP)")
-                else -> Pair(0, "No match")
+                    ScoredEntry(entry, SCORE_LINKED_APP, "Linked to this app by the user (Score $SCORE_LINKED_APP)")
+                else -> ScoredEntry(entry, 0, "No match")
             }
-            Target.None -> Pair(0, "No match")
+            Target.None -> ScoredEntry(entry, 0, "No match")
         }
+    }
+
+    private fun scoreWebsite(
+        entry: VaultEntry,
+        website: String,
+        target: Target.Web,
+        publicSuffixList: PublicSuffixList?,
+        relatedSites: Set<String>?
+    ): ScoredEntry {
+        val entryHost = extractHost(website) ?: return ScoredEntry(entry, 0, "No match")
+        // An http:// page only gets entries the user saved for http:// (https or no scheme: not offered).
+        if (target.scheme == "http" && !hasExplicitHttpScheme(website)) {
+            return ScoredEntry(entry, 0, "Page is http, entry is not saved for http")
+        }
+        if (sameHostKey(entryHost) == sameHostKey(target.host)) {
+            return ScoredEntry(entry, SCORE_EXACT_HOST, "Exact host match (Score $SCORE_EXACT_HOST)")
+        }
+        val requestSite = publicSuffixList?.registrableDomain(target.host)
+        val entrySite = publicSuffixList?.registrableDomain(entryHost)
+        if (requestSite != null && requestSite == entrySite) {
+            return ScoredEntry(entry, SCORE_SAME_SITE, "Same registrable domain $requestSite (Score $SCORE_SAME_SITE)")
+        }
+        if (relatedSites != null) {
+            val site = entrySite ?: entryHost
+            if (site in relatedSites || entryHost in relatedSites) {
+                return ScoredEntry(entry, SCORE_RELATED_SITE, "Related site (Score $SCORE_RELATED_SITE)", relatedSite = site)
+            }
+        }
+        return ScoredEntry(entry, 0, "No match")
     }
 
     fun calculateMatchScore(
@@ -202,19 +240,21 @@ object AutofillCredentialMatcher {
         publicSuffixList: PublicSuffixList?,
         verifiedBrowser: Boolean,
         linkedSyncIds: Set<String> = emptySet(),
-        webScheme: String? = null
+        webScheme: String? = null,
+        relatedSites: RelatedSites? = null
     ): List<ScoredEntry> {
         val target = when (val resolved = resolveTarget(requestedPackage, requestedWebDomain, verifiedBrowser, webScheme)) {
             is Target.App -> resolved.copy(linkedSyncIds = linkedSyncIds)
             else -> resolved
         }
         if (target == Target.None) return emptyList()
+        val related = (target as? Target.Web)?.let { web ->
+            relatedSites?.sourcesFor(web.host, publicSuffixList?.registrableDomain(web.host))?.takeIf { it.isNotEmpty() }
+        }
         val matches = mutableListOf<ScoredEntry>()
         for (entry in entries) {
-            val (score, reason) = calculateMatchScoreWithReason(entry, target, publicSuffixList)
-            if (score > 0) {
-                matches.add(ScoredEntry(entry, score, reason))
-            }
+            val scored = scoreEntry(entry, target, publicSuffixList, related)
+            if (scored.score > 0) matches.add(scored)
         }
         return matches.sortedByDescending { it.score }
     }

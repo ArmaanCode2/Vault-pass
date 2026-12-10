@@ -48,6 +48,13 @@ class VaultSessionManager(
         /** How often a running auto-lock timer re-reads the clock (it doesn't advance in sleep). */
         private const val AUTO_LOCK_RECHECK_MS = 5_000L
 
+        /**
+         * While a system file picker (import/export) is open, the vault stays unlocked at least
+         * this long, counted from when the picker covered VaultPass, "Immediately" included: the
+         * picker is another app's screen, so VaultPass can't tell using it from leaving it.
+         */
+        internal const val SYSTEM_OPERATION_GRACE_MS = 5 * 60_000L
+
         @Volatile
         var instance: VaultSessionManager? = null
             internal set
@@ -143,12 +150,15 @@ class VaultSessionManager(
 
     override fun onStop(owner: LifecycleOwner) {
         super.onStop(owner)
-        if (isPerformingSystemOperation) return
+        // A picker that is open keeps the vault unlocked for the grace period, not for as long as it
+        // stays open: the user may press Home from the picker and walk away (F27).
+        val inSystemOperation = isPerformingSystemOperation
 
         val generation = foregroundGeneration
         val stoppedAt = settingsRepository.deviceClock.elapsedRealtime()
         sessionScope.launch {
-            val timeout = autoLockTimeoutMs()
+            val setting = autoLockTimeoutMs()
+            val timeout = if (inSystemOperation && setting >= 0L) maxOf(setting, SYSTEM_OPERATION_GRACE_MS) else setting
             if (timeout == 0L) {
                 lock()
             } else if (timeout > 0L) {
@@ -182,8 +192,13 @@ class VaultSessionManager(
         return true
     }
 
-    fun handleActivityStopped() {
-        if (isPerformingSystemOperation) return
+    /**
+     * The activity stopped: with "Immediately" that locks, except while a system file picker is open
+     * (the grace period in [onStop] covers that) and for a configuration change such as a rotation,
+     * where the activity stops only to start again at once (F24).
+     */
+    fun handleActivityStopped(changingConfigurations: Boolean = false) {
+        if (isPerformingSystemOperation || changingConfigurations) return
 
         sessionScope.launch {
             val timeout = autoLockTimeoutMs()

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +35,7 @@ import com.example.R
 import com.example.domain.models.CustomField
 import com.example.domain.models.VaultEntry
 import com.example.ui.VaultViewModel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,6 +67,9 @@ fun getFileName(context: Context, uri: Uri): String {
 @Composable
 fun rememberExportFormat(): MutableState<String> = rememberSaveable { mutableStateOf("vpex") }
 
+/** A TXT export is a readable copy, not a backup: its default name says so. */
+private const val TXT_EXPORT_FILE_NAME = "vaultpass_export.txt"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
@@ -78,8 +83,11 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     val isImporting by viewModel.isImporting.collectAsStateWithLifecycle()
     val themeMode by viewModel.settingsRepository.themeMode.collectAsStateWithLifecycle(initialValue = 0)
     val accentColorName by viewModel.settingsRepository.accentColor.collectAsStateWithLifecycle(initialValue = "BLUE")
-    val themeOptions = listOf("System Default", "Light Mode", "Dark Mode")
-    var isAppearanceExpanded by remember { mutableStateOf(false) }
+    val fontSizeName by viewModel.settingsRepository.fontSize.collectAsStateWithLifecycle(initialValue = "DEFAULT")
+    val currentAccent = try { com.example.ui.theme.AccentColor.valueOf(accentColorName) } catch (e: Exception) { com.example.ui.theme.AccentColor.BLUE }
+    val currentFontSize = com.example.ui.theme.FontSize.fromName(fontSizeName)
+    // Saveable: stays open when the phone rotates.
+    var showAppearanceDialog by rememberSaveable { mutableStateOf(false) }
     var isBiometricEnabling by remember { mutableStateOf(false) }
 
     var autoLockExpanded by remember { mutableStateOf(false) }
@@ -100,12 +108,31 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     // The password lives in the view model (never in saved state) and is cleared after each attempt.
     val exportPassword by viewModel.exportPassword.collectAsStateWithLifecycle()
     var showExportFormatDialog by remember { mutableStateOf(false) }
+    // Entries a TXT export can't hold exactly; non-null while the warning is shown.
+    var txtInexactCount by remember { mutableStateOf<Int?>(null) }
+    // An export result with something to add (entries left out, file not checked): a toast shows two lines at most.
+    var exportNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingExportFormat by rememberExportFormat()
-    var exportPasswordVisible by remember { mutableStateOf(false) }
     
     var showImportPasswordDialog by remember { mutableStateOf(false) }
     var importPassword by remember { mutableStateOf("") }
     var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var isDecryptingBackup by remember { mutableStateOf(false) }
+
+    // Appearance choices apply on tap: one write each. A failed write (storage full) keeps the old value
+    // instead of crashing the app.
+    fun saveAppearance(write: suspend () -> Unit) {
+        scope.launch {
+            try {
+                write()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Saving an appearance setting failed", e)
+                Toast.makeText(context, R.string.appearance_save_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     fun processDecodedImport(jsonString: String) {
         try {
@@ -119,6 +146,12 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
         viewModel.setPerformingSystemOperation(false)
+        if (uri != null && !viewModel.isUnlocked.value) {
+            // The picker stayed open past its grace period and the vault locked (F27).
+            viewModel.clearExportPassword()
+            Toast.makeText(context, R.string.picker_vault_locked, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
         if (com.example.BuildConfig.DEBUG) Log.d("VaultPass", "Export launcher returned URI: $uri")
         if (uri == null) {
             // The picker was cancelled: that attempt is over too.
@@ -135,12 +168,17 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                             ?: try { getFileName(context, uri) } catch (e: Exception) { "Unknown file" }
                         if (com.example.BuildConfig.DEBUG) Log.d("VaultPass", "Secure export successful to file: $fileName")
                         val skipped = report.skippedEntries
-                        val skippedNote = if (skipped > 0) {
-                            "\n$skipped unreadable ${if (skipped == 1) "entry was" else "entries were"} left out"
+                        val notes = listOfNotNull(
+                            if (skipped > 0) "$skipped unreadable ${if (skipped == 1) "entry was" else "entries were"} left out." else null,
+                            if (outcome.checked) null else context.getString(R.string.export_not_checked)
+                        )
+                        // Only the .vpex file is encrypted; TXT and JSON are readable copies.
+                        val done = if (pendingExportFormat == "vpex") "Secure export completed" else "Export completed"
+                        if (notes.isEmpty()) {
+                            Toast.makeText(context, "$done\nSaved to: $fileName", Toast.LENGTH_LONG).show()
                         } else {
-                            ""
+                            exportNotice = done to "Saved to: $fileName\n\n" + notes.joinToString("\n")
                         }
-                        Toast.makeText(context, "Secure export completed\nSaved to: $fileName$skippedNote", Toast.LENGTH_LONG).show()
                     }
                     is com.example.ui.ExportOutcome.Failed -> {
                         if (com.example.BuildConfig.DEBUG) Log.e("VaultPass", "Exception during export data generation/write", outcome.error)
@@ -158,6 +196,10 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
     
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         viewModel.setPerformingSystemOperation(false)
+        if (uri != null && !viewModel.isUnlocked.value) {
+            Toast.makeText(context, R.string.picker_vault_locked, Toast.LENGTH_LONG).show()
+            return@rememberLauncherForActivityResult
+        }
         if (com.example.BuildConfig.DEBUG) Log.d("VaultPass", "Import launcher returned URI: $uri")
         uri?.let {
             scope.launch {
@@ -169,8 +211,8 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                     }
                     
                     try {
-                        // Test if it's plaintext JSON or TXT
-                        if (fileContent.trimStart().startsWith("{") || fileContent.trimStart().startsWith("Title:") || fileContent.trimStart().startsWith("[")) {
+                        // Test if it's plaintext JSON or TXT (a UTF-8 BOM in front is allowed)
+                        if (viewModel.isPlaintextImport(fileContent)) {
                             processDecodedImport(fileContent)
                         } else {
                             throw Exception("Not plaintext")
@@ -194,11 +236,58 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
         }
     }
     
+    // Opens the system file picker for an export; if it can't open, the attempt is over.
+    fun launchExportPicker(fileName: String) {
+        try {
+            viewModel.setPerformingSystemOperation(true)
+            exportLauncher.launch(fileName)
+        } catch (e: Exception) {
+            viewModel.setPerformingSystemOperation(false)
+        }
+    }
+
+    // The one path for a format chosen in the export dialog (its row or its radio button).
+    fun chooseExportFormat(formatKey: String) {
+        pendingExportFormat = formatKey
+        showExportFormatDialog = false
+        when (formatKey) {
+            "vpex" -> showExportPasswordDialog = true
+            // F9: warn before the file exists if some entries won't come back exactly.
+            "txt" -> scope.launch {
+                val inexact = try {
+                    viewModel.txtExportInexactCount()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    0
+                }
+                if (inexact > 0) txtInexactCount = inexact else launchExportPicker(TXT_EXPORT_FILE_NAME)
+            }
+            else -> launchExportPicker("vaultpass_backup.$formatKey")
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        txtInexactCount?.let { count ->
+            AlertDialog(
+                onDismissRequest = { txtInexactCount = null },
+                title = { Text(stringResource(R.string.txt_export_inexact_title)) },
+                text = { Text(pluralStringResource(R.plurals.txt_export_inexact_message, count, count)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        txtInexactCount = null
+                        launchExportPicker(TXT_EXPORT_FILE_NAME)
+                    }) { Text(stringResource(R.string.txt_export_inexact_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { txtInexactCount = null }) { Text(stringResource(R.string.common_cancel)) }
+                }
+            )
+        }
         if (showExportFormatDialog) {
             AlertDialog(
                 onDismissRequest = { showExportFormatDialog = false },
@@ -220,35 +309,13 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                         color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
                                         shape = RoundedCornerShape(8.dp)
                                     )
-                                    .clickable {
-                                        pendingExportFormat = formatKey
-                                        showExportFormatDialog = false
-                                        if (formatKey == "vpex") {
-                                            showExportPasswordDialog = true
-                                        } else {
-                                            try {
-                                                viewModel.setPerformingSystemOperation(true)
-                                                exportLauncher.launch("vaultpass_backup.$formatKey")
-                                            } catch (e: Exception) {}
-                                        }
-                                    }
+                                    .clickable { chooseExportFormat(formatKey) }
                                     .padding(vertical = 12.dp, horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
                                     selected = isSelected,
-                                    onClick = {
-                                        pendingExportFormat = formatKey
-                                        showExportFormatDialog = false
-                                        if (formatKey == "vpex") {
-                                            showExportPasswordDialog = true
-                                        } else {
-                                            try {
-                                                viewModel.setPerformingSystemOperation(true)
-                                                exportLauncher.launch("vaultpass_backup.$formatKey")
-                                            } catch (e: Exception) {}
-                                        }
-                                    }
+                                    onClick = { chooseExportFormat(formatKey) }
                                 )
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Text(label, style = MaterialTheme.typography.bodyLarge)
@@ -269,102 +336,80 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
             DisposableEffect(Unit) {
                 onDispose { viewModel.onExportPasswordDialogGone() }
             }
-            AlertDialog(
-                onDismissRequest = { showExportPasswordDialog = false; viewModel.clearExportPassword() },
-                title = { Text(stringResource(R.string.settings_secure_export)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.settings_export_password_hint))
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = exportPassword,
-                            onValueChange = { viewModel.setExportPassword(it) },
-                            label = { Text(stringResource(R.string.settings_backup_password)) },
-                            singleLine = true,
-                            visualTransformation = if (exportPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { exportPasswordVisible = !exportPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (exportPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (exportPasswordVisible) "Hide password" else "Show password"
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            if (exportPassword.length >= com.example.ui.EXPORT_PASSWORD_MIN_LENGTH) {
-                                // Before the dialog goes: the password must wait for the picker.
-                                viewModel.onExportPickerLaunched()
-                                showExportPasswordDialog = false
-                                try {
-                                    viewModel.setPerformingSystemOperation(true)
-                                    exportLauncher.launch("vaultpass_backup.vpex")
-                                } catch (e: Exception) {
-                                    viewModel.setPerformingSystemOperation(false)
-                                    viewModel.clearExportPassword()
-                                    Toast.makeText(context, "Launch failed: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
-                            } else {
-                                Toast.makeText(context, "Password must be at least ${com.example.ui.EXPORT_PASSWORD_MIN_LENGTH} characters", Toast.LENGTH_SHORT).show()
-                            }
+            ExportPasswordDialog(
+                password = exportPassword,
+                onPasswordChange = { viewModel.setExportPassword(it) },
+                onExport = { confirmation ->
+                    // The live values: the dialog's may be a frame old, and Done and a tap can both arrive.
+                    val password = viewModel.exportPassword.value
+                    if (showExportPasswordDialog && password.length >= com.example.ui.EXPORT_PASSWORD_MIN_LENGTH && password == confirmation) {
+                        // Before the dialog goes: the password must wait for the picker.
+                        viewModel.onExportPickerLaunched()
+                        showExportPasswordDialog = false
+                        try {
+                            viewModel.setPerformingSystemOperation(true)
+                            exportLauncher.launch("vaultpass_backup.vpex")
+                        } catch (e: Exception) {
+                            viewModel.setPerformingSystemOperation(false)
+                            viewModel.clearExportPassword()
+                            Toast.makeText(context, "Launch failed: ${e.message}", Toast.LENGTH_LONG).show()
                         }
-                    ) {
-                        Text(stringResource(R.string.settings_export))
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { showExportPasswordDialog = false; viewModel.clearExportPassword() }) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                }
+                onDismiss = { showExportPasswordDialog = false; viewModel.clearExportPassword() }
             )
         }
 
         if (showImportPasswordDialog) {
-            AlertDialog(
-                onDismissRequest = { showImportPasswordDialog = false },
-                title = { Text(stringResource(R.string.settings_unlock_backup)) },
-                text = {
-                    Column {
-                        Text(stringResource(R.string.settings_unlock_backup_hint))
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = importPassword,
-                            onValueChange = { importPassword = it },
-                            label = { Text(stringResource(R.string.settings_backup_password)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            if (importPassword.isNotEmpty() && pendingImportBytes != null) {
-                                val jsonString = com.example.security.CryptoManager.decryptBackup(pendingImportBytes!!, importPassword)
-                                if (jsonString != null) {
-                                    showImportPasswordDialog = false
-                                    importPassword = ""
-                                    pendingImportBytes = null
-                                    processDecodedImport(jsonString)
-                                } else {
-                                    Toast.makeText(context, "Incorrect password or corrupted backup", Toast.LENGTH_SHORT).show()
-                                }
+            // F26: however the dialog closes, the password and the file go with it.
+            val closeImportDialog = { showImportPasswordDialog = false; importPassword = ""; pendingImportBytes = null }
+            ImportPasswordDialog(
+                password = importPassword,
+                onPasswordChange = { importPassword = it },
+                isDecrypting = isDecryptingBackup,
+                onUnlock = {
+                    val bytes = pendingImportBytes
+                    // Also checked here: a second click can arrive before the button shows as disabled.
+                    if (!isDecryptingBackup && importPassword.isNotEmpty() && bytes != null) {
+                        // F13: decrypted off the main thread (a v2 backup takes a moment).
+                        isDecryptingBackup = true
+                        scope.launch {
+                            val jsonString = try {
+                                viewModel.decryptBackup(bytes, importPassword)
+                            } finally {
+                                isDecryptingBackup = false
+                            }
+                            if (jsonString != null) {
+                                closeImportDialog()
+                                processDecodedImport(jsonString)
+                            } else {
+                                Toast.makeText(context, "Incorrect password or corrupted backup", Toast.LENGTH_SHORT).show()
                             }
                         }
-                    ) {
-                        Text(stringResource(R.string.settings_unlock_import))
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { showImportPasswordDialog = false; importPassword = ""; pendingImportBytes = null }) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
+                // The live flag: a back press can come in the same frame as Unlock.
+                onDismiss = { if (!isDecryptingBackup) closeImportDialog() }
+            )
+        }
+
+        // A lock closes both password dialogs, with what was typed in them (F26).
+        LaunchedEffect(Unit) {
+            viewModel.lockEpochs.drop(1).collect {
+                showExportPasswordDialog = false
+                showImportPasswordDialog = false
+                importPassword = ""
+                pendingImportBytes = null
+            }
+        }
+
+        exportNotice?.let { (title, text) ->
+            AlertDialog(
+                onDismissRequest = { exportNotice = null },
+                title = { Text(title) },
+                text = { Text(text) },
+                confirmButton = {
+                    TextButton(onClick = { exportNotice = null }) { Text(stringResource(R.string.common_close)) }
                 }
             )
         }
@@ -472,93 +517,28 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                         Column {
                             SettingsRow(
                                 title = stringResource(R.string.settings_appearance),
-                                subtitle = "${stringResource(R.string.settings_theme)} and ${stringResource(R.string.settings_accent_color)}",
+                                subtitle = stringResource(
+                                    R.string.settings_appearance_summary,
+                                    themeModeLabel(themeMode),
+                                    currentAccent.title,
+                                    currentFontSize.title
+                                ),
                                 icon = Icons.Default.Palette,
                                 iconColor = MaterialTheme.colorScheme.primary,
                                 iconBgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                                trailingContent = {
-                                    Icon(
-                                        if (isAppearanceExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = { isAppearanceExpanded = !isAppearanceExpanded }
+                                trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
+                                onClick = { showAppearanceDialog = true }
                             )
-                            androidx.compose.animation.AnimatedVisibility(visible = isAppearanceExpanded) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    // Theme Mode Dropdown
-                                    var themeExpanded by remember { mutableStateOf(false) }
-                                    ExposedDropdownMenuBox(
-                                        expanded = themeExpanded,
-                                        onExpandedChange = { themeExpanded = !themeExpanded }
-                                    ) {
-                                        OutlinedTextField(
-                                            value = themeOptions[themeMode],
-                                            onValueChange = {},
-                                            readOnly = true,
-                                            label = { Text(stringResource(R.string.settings_theme)) },
-                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = themeExpanded) },
-                                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                                            modifier = Modifier.menuAnchor().fillMaxWidth()
-                                        )
-                                        ExposedDropdownMenu(
-                                            expanded = themeExpanded,
-                                            onDismissRequest = { themeExpanded = false }
-                                        ) {
-                                            themeOptions.forEachIndexed { index, option ->
-                                                DropdownMenuItem(
-                                                    text = { Text(option) },
-                                                    onClick = {
-                                                        scope.launch { viewModel.settingsRepository.setThemeMode(index) }
-                                                        themeExpanded = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    
-                                    // Accent Color Dropdown
-                                    var accentExpanded by remember { mutableStateOf(false) }
-                                    val accentOptions = com.example.ui.theme.AccentColor.values()
-                                    val currentAccent = try { com.example.ui.theme.AccentColor.valueOf(accentColorName) } catch (e: Exception) { com.example.ui.theme.AccentColor.BLUE }
-                                    
-                                    ExposedDropdownMenuBox(
-                                        expanded = accentExpanded,
-                                        onExpandedChange = { accentExpanded = !accentExpanded }
-                                    ) {
-                                        OutlinedTextField(
-                                            value = currentAccent.title,
-                                            onValueChange = {},
-                                            readOnly = true,
-                                            label = { Text(stringResource(R.string.settings_accent_color)) },
-                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accentExpanded) },
-                                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                                            modifier = Modifier.menuAnchor().fillMaxWidth()
-                                        )
-                                        ExposedDropdownMenu(
-                                            expanded = accentExpanded,
-                                            onDismissRequest = { accentExpanded = false }
-                                        ) {
-                                            accentOptions.forEach { colorOption ->
-                                                DropdownMenuItem(
-                                                    text = { 
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            Box(modifier = Modifier.size(16.dp).background(colorOption.lightPrimary, RoundedCornerShape(8.dp)))
-                                                             Spacer(modifier = Modifier.width(12.dp))
-                                                            Text(colorOption.title) 
-                                                        }
-                                                    },
-                                                    onClick = {
-                                                        scope.launch { viewModel.settingsRepository.setAccentColor(colorOption.name) }
-                                                        accentExpanded = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                            if (showAppearanceDialog) {
+                                AppearanceDialog(
+                                    themeMode = themeMode,
+                                    accentColor = currentAccent,
+                                    fontSize = currentFontSize,
+                                    onThemeModeChange = { mode -> saveAppearance { viewModel.settingsRepository.setThemeMode(mode) } },
+                                    onAccentColorChange = { accent -> saveAppearance { viewModel.settingsRepository.setAccentColor(accent.name) } },
+                                    onFontSizeChange = { size -> saveAppearance { viewModel.settingsRepository.setFontSize(size.name) } },
+                                    onDismiss = { showAppearanceDialog = false }
+                                )
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                             SettingsRow(
@@ -625,10 +605,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                     return@Switch
                                                 }
                                                 try {
-                                                    com.example.security.BiometricCryptoHelper.generateBiometricKey()
-                                                    com.example.security.BiometricCryptoHelper.generateBiometricAesKey()
-                                                    
-                                                    val cipher = com.example.security.BiometricCryptoHelper.getEncryptCipherForBiometric()
+                                                    val cipher = viewModel.prepareBiometricEnrollment()
                                                     if (cipher == null) {
                                                         isBiometricEnabling = false
                                                         android.widget.Toast.makeText(context, "Failed to initialize biometric encryption", android.widget.Toast.LENGTH_SHORT).show()
@@ -649,14 +626,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                                 scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                                                                     try {
                                                                         val authCipher = result.cryptoObject?.cipher ?: throw IllegalStateException("Cipher null")
-                                                                        val softwareDek = viewModel.vaultRepository.getSoftwareDek() ?: throw IllegalStateException("Vault is locked")
-                                                                        val iv = authCipher.iv
-                                                                        val encryptedData = authCipher.doFinal(softwareDek)
-                                                                        val combined = iv + encryptedData
-                                                                        val dekBioWrapped = android.util.Base64.encodeToString(combined, android.util.Base64.NO_WRAP)
-                                                                        
-                                                                        viewModel.settingsRepository.saveDekBioWrappedSync(dekBioWrapped)
-                                                                        viewModel.settingsRepository.setBiometricEnabled(true)
+                                                                        if (!viewModel.completeBiometricEnrollment(authCipher)) throw IllegalStateException("Vault is locked")
                                                                         withContext(kotlinx.coroutines.Dispatchers.Main) {
                                                                             isBiometricEnabling = false
                                                                         }
@@ -684,7 +654,8 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                                     android.widget.Toast.makeText(context, "Biometric setup failed: ${e.message ?: e.toString()}", android.widget.Toast.LENGTH_LONG).show()
                                                 }
                                             } else {
-                                                scope.launch { viewModel.settingsRepository.setBiometricEnabled(false) }
+                                                // F14: also deletes the wrapped vault key and the Keystore key.
+                                                scope.launch { viewModel.disableBiometricUnlock() }
                                             }
                                         }
                                     ) 
@@ -712,49 +683,7 @@ fun SettingsScreen(viewModel: VaultViewModel, navController: NavController) {
                                 onClick = { autoLockExpanded = true }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                            val autofillManager = context.getSystemService(android.view.autofill.AutofillManager::class.java)
-                            val isAutofillEnabled = autofillManager?.hasEnabledAutofillServices() == true
-                            
-                            SettingsRow(
-                                title = stringResource(R.string.settings_autofill_enable),
-                                subtitle = if (isAutofillEnabled) stringResource(R.string.settings_autofill_enabled) else stringResource(R.string.settings_autofill_subtitle),
-                                icon = Icons.Default.Edit,
-                                iconColor = if (isAutofillEnabled) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary,
-                                iconBgColor = if (isAutofillEnabled) Color(0xFF2E7D32).copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f),
-                                trailingContent = { Icon(Icons.Default.ChevronRight, tint = MaterialTheme.colorScheme.onSurfaceVariant, contentDescription = null) },
-                                onClick = {
-                                    if (isAutofillEnabled) {
-                                        android.widget.Toast.makeText(context, "VaultPass is already your Autofill provider!", android.widget.Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val intent = android.content.Intent(android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
-                                        intent.data = android.net.Uri.parse("package:${context.packageName}")
-                                        try {
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            android.widget.Toast.makeText(context, "Cannot open autofill settings", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Icon(
-                                    Icons.Default.WarningAmber,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.settings_autofill_warning),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                                )
-                            }
+                            AutofillSetupSection(viewModel.settingsRepository)
                             if (autoLockExpanded) {
                                 AlertDialog(
                                     onDismissRequest = { autoLockExpanded = false },

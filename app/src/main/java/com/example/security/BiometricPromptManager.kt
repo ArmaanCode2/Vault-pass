@@ -21,38 +21,48 @@ class BiometricPromptManager(
         subtitle: String = "Log in using your biometric credential",
         negativeButtonText: String = "Use Master Password",
         onSuccess: suspend (dek: ByteArray) -> Unit,
-        onError: ((String) -> Unit)? = null
+        onError: ((String) -> Unit)? = null,
+        /**
+         * Biometric unlock can never work again (a fingerprint or face change invalidated the key,
+         * the key is gone, or the wrapped vault key is missing): turn it off (F14). Required, so no
+         * caller can leave the lock screen prompting on every lock.
+         */
+        onInvalidated: suspend () -> Unit
     ) {
         activity.lifecycleScope.launch {
-            val dekBioWrapped = settingsRepository.getDekBioWrappedSync()
-            if (dekBioWrapped == null) {
-                val message = "Biometric unlock is not set up. Please use Master Password."
+            fun report(message: String) {
                 if (onError != null) {
                     onError(message)
                 } else {
                     Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
                 }
-                return@launch
             }
 
-            var cryptoObject: BiometricPrompt.CryptoObject? = null
-            val combined = Base64.decode(dekBioWrapped, Base64.NO_WRAP)
-            if (combined.size > 12) {
-                val iv = combined.copyOfRange(0, 12)
-                val cipher = BiometricCryptoHelper.getDecryptCipherForBiometric(iv)
-                if (cipher != null) {
-                    cryptoObject = BiometricPrompt.CryptoObject(cipher)
-                }
+            val combined = settingsRepository.getDekBioWrappedSync()?.let {
+                try { Base64.decode(it, Base64.NO_WRAP) } catch (e: IllegalArgumentException) { null }
+            }
+            val result = if (combined != null && combined.size > 12) {
+                BiometricCryptoHelper.getDecryptCipherForBiometric(combined.copyOfRange(0, 12))
+            } else {
+                BiometricCryptoHelper.DecryptCipher.Invalidated // the flag is on but there is no usable wrap
             }
 
-            if (cryptoObject == null) {
-                val message = "Biometric key missing or invalidated. Please use Master Password."
-                if (onError != null) {
-                    onError(message)
-                } else {
-                    Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+            val cryptoObject = when (result) {
+                is BiometricCryptoHelper.DecryptCipher.Ready -> BiometricPrompt.CryptoObject(result.cipher)
+                BiometricCryptoHelper.DecryptCipher.Invalidated -> {
+                    // It can never work again: turn biometrics off, so the lock screen stops prompting
+                    // and Settings can turn it on again with a new key.
+                    onInvalidated()
+                    report(
+                        "Biometric unlock stopped working on this device (for example, fingerprints or face unlock " +
+                            "changed). Unlock with your master password, then turn biometric unlock on again in Settings."
+                    )
+                    return@launch
                 }
-                return@launch
+                BiometricCryptoHelper.DecryptCipher.Unavailable -> {
+                    report("Biometric unlock isn't available right now. Please use Master Password.")
+                    return@launch
+                }
             }
 
             val executor = ContextCompat.getMainExecutor(activity)
@@ -66,7 +76,7 @@ class BiometricPromptManager(
                             try {
                                 val cipher = result.cryptoObject?.cipher
                                 if (cipher != null) {
-                                    val encryptedData = combined.copyOfRange(12, combined.size)
+                                    val encryptedData = combined!!.copyOfRange(12, combined.size)
                                     val dek = cipher.doFinal(encryptedData)
                                     onSuccess(dek)
                                 }

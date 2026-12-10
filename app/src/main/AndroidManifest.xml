@@ -23,6 +23,19 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- Autofill setup: reading Chrome's "Autofill using another service" state and opening that page
+             (ChromeAutofillSetup); each channel has its own provider. -->
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
+        <package android:name="com.chrome.dev" />
+        <package android:name="com.chrome.canary" />
+        <!-- Autofill: apps with a launcher icon, so the app asking for a login can be checked (its signing
+             certificate, AppSignatureCheck), named (its label) and asked which website it belongs to
+             (AppWebsites). No QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
 
@@ -52,7 +65,23 @@
             android:name=".ui.AutofillAuthActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:taskAffinity=""
             android:theme="@style/Theme.MyApplication" />
+        <!-- Two-factor fills (see-through): reached only through autofill's authentication PendingIntents -->
+        <activity
+            android:name=".ui.AutofillCodeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyApplication.Transparent" />
+        <!-- Android 14+ sign-in sheet entries (see-through): reached only through the provider's PendingIntents -->
+        <activity
+            android:name=".ui.CredentialProviderActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.MyApplication.Transparent" />
         <!-- Install session status; reached only through the session's PendingIntent -->
         <receiver
             android:name=".update.UpdateInstallReceiver"
@@ -61,6 +90,17 @@
         <receiver
             android:name=".security.ClipboardClearReceiver"
             android:exported="false" />
+        <!-- Quick Settings tile: search VaultPass and copy a username or password -->
+        <service
+            android:name=".service.QuickCopyTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_key"
+            android:label="@string/tile_quick_copy"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <service
             android:name=".service.VaultAutofillService"
             android:label="${appLabel}"
@@ -72,6 +112,22 @@
             <meta-data
                 android:name="android.autofill"
                 android:resource="@xml/autofill_service_config" />
+        </service>
+        <!-- Android 14+ sign-in sheet (Credential Manager): logins and passkeys -->
+        <service
+            android:name=".service.VaultCredentialProviderService"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="${appLabel}"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE"
+            tools:targetApi="upside_down_cake">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/credential_provider" />
         </service>
     </application>
 

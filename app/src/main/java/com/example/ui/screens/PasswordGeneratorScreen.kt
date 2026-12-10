@@ -25,6 +25,7 @@ import androidx.navigation.NavController
 import com.example.R
 import com.example.domain.security.PasswordGenerator
 import kotlin.math.log2
+import kotlinx.coroutines.launch
 
 @Composable
 fun PasswordGeneratorScreen(
@@ -251,6 +252,8 @@ fun PasswordGeneratorScreen(
                     }
                 }
                 
+                if (viewModel != null) AutofillHistorySection(viewModel)
+
                 Spacer(modifier = Modifier.height(40.dp))
             }
         }
@@ -292,6 +295,83 @@ fun ConfigToggle(iconLabel: String, title: String, checked: Boolean, onCheckedCh
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primaryContainer)
+        )
+    }
+}
+
+/**
+ * Passwords autofill generated, and the old passwords they replaced (newest first), read from the encrypted history
+ * while the vault is unlocked. Each can be shown or copied; the whole history can be cleared.
+ */
+@Composable
+private fun AutofillHistorySection(viewModel: com.example.ui.VaultViewModel) {
+    val context = LocalContext.current
+    val history = (context.applicationContext as com.example.VaultPassApplication).container.autofillHistoryRepository
+    val scope = rememberCoroutineScope()
+    var items by remember { mutableStateOf<List<com.example.repository.AutofillHistoryItem>>(emptyList()) }
+    var revealed by remember { mutableStateOf(setOf<Int>()) }
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { items = history.items() }
+    if (items.isEmpty()) return
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(com.example.R.string.autofill_history_title).uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(com.example.R.string.autofill_history_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            items.forEachIndexed { index, item ->
+                val label = if (item.kind == com.example.repository.AutofillHistoryItem.Kind.GENERATED) {
+                    stringResource(com.example.R.string.autofill_history_generated, item.site)
+                } else {
+                    stringResource(com.example.R.string.autofill_history_replaced, item.site)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        Text(
+                            if (index in revealed) item.password else "••••••••",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(item.createdAt)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { revealed = if (index in revealed) revealed - index else revealed + index }) {
+                        Icon(
+                            if (index in revealed) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            contentDescription = stringResource(if (index in revealed) com.example.R.string.autofill_save_hide_password else com.example.R.string.autofill_save_show_password)
+                        )
+                    }
+                    IconButton(onClick = { viewModel.copyToClipboard(context, "Password", item.password) }) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(com.example.R.string.common_copy))
+                    }
+                }
+            }
+            TextButton(onClick = { confirmClear = true }) { Text(stringResource(com.example.R.string.autofill_history_clear)) }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            text = { Text(stringResource(com.example.R.string.autofill_history_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    scope.launch {
+                        history.clear()
+                        items = emptyList()
+                    }
+                }) { Text(stringResource(com.example.R.string.common_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(com.example.R.string.common_cancel)) }
+            }
         )
     }
 }

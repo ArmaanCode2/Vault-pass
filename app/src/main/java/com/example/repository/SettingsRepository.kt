@@ -27,13 +27,23 @@ class SettingsRepository(
         val MASTER_KDF_ITERATIONS = intPreferencesKey("master_kdf_iterations")
         val MASTER_KDF_ALGORITHM = stringPreferencesKey("master_kdf_algorithm")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
-        val THEME_MODE = intPreferencesKey("theme_mode") // 0 = System, 1 = Light, 2 = Dark
+        val THEME_MODE = intPreferencesKey("theme_mode") // 0 = System, 1 = Light, 2 = Dark, 3 = AMOLED (dark on black)
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
+        val FONT_SIZE = stringPreferencesKey("font_size") // a FontSize name; absent = DEFAULT
         val AUTO_LOCK_TIMER = longPreferencesKey("auto_lock_timer") // milliseconds
         val HIDE_PASSWORDS = booleanPreferencesKey("hide_passwords")
         val DISABLE_SCREENSHOTS = booleanPreferencesKey("disable_screenshots")
         val CLIPBOARD_CLEAR_TIMER = longPreferencesKey("clipboard_clear_timer")
         val CHECK_UPDATES_ON_OPEN = booleanPreferencesKey("check_updates_on_open")
+        // Autofill "Never save" list: AutofillSave.neverSaveKey values (web:<site>, app:<package>)
+        val AUTOFILL_NEVER_SAVE = stringSetPreferencesKey("autofill_never_save")
+        // Autofill password history, encrypted with the vault key (AutofillHistoryRepository)
+        val AUTOFILL_HISTORY = stringPreferencesKey("autofill_generated_history")
+        // Related sites the user allowed: "<page site>><site the login was saved for>" (RelatedSites)
+        val AUTOFILL_RELATED_ALLOWED = stringSetPreferencesKey("autofill_related_allowed")
+        // Copy an entry's two-factor code after autofill fills its login (on unless turned off)
+        val AUTOFILL_COPY_TOTP = booleanPreferencesKey("autofill_copy_totp")
+        val PASSKEY_APPS_ALLOWED = stringSetPreferencesKey("passkey_apps_allowed")
         
         // Security Summary Stats
         val SECURITY_SCORE = intPreferencesKey("security_score")
@@ -185,6 +195,11 @@ class SettingsRepository(
         context.dataStore.edit { it[ACCENT_COLOR] = color }
     }
 
+    val fontSize: Flow<String> = data.map { it[FONT_SIZE] ?: "DEFAULT" }
+    suspend fun setFontSize(size: String) {
+        context.dataStore.edit { it[FONT_SIZE] = size }
+    }
+
     val autoLockTimer: Flow<Long> = data.map { it[AUTO_LOCK_TIMER] ?: 60000L } // default 1 min
     suspend fun setAutoLockTimer(timer: Long) {
         context.dataStore.edit { it[AUTO_LOCK_TIMER] = timer }
@@ -204,6 +219,48 @@ class SettingsRepository(
     val clipboardClearTimer: Flow<Long> = data.map { it[CLIPBOARD_CLEAR_TIMER] ?: 30000L } // default 30s
     suspend fun setClipboardClearTimer(timer: Long) {
         context.dataStore.edit { it[CLIPBOARD_CLEAR_TIMER] = timer }
+    }
+
+    /**
+     * Sites and apps where autofill never offers to save a login. Readable while the vault is locked (the fill
+     * response decides on it), so it is stored like the other settings, not in the encrypted vault.
+     */
+    val autofillNeverSave: Flow<Set<String>> = data.map { it[AUTOFILL_NEVER_SAVE].orEmpty() }
+    suspend fun addAutofillNeverSave(key: String) {
+        context.dataStore.edit { it[AUTOFILL_NEVER_SAVE] = it[AUTOFILL_NEVER_SAVE].orEmpty() + key }
+    }
+    suspend fun removeAutofillNeverSave(key: String) {
+        context.dataStore.edit { it[AUTOFILL_NEVER_SAVE] = it[AUTOFILL_NEVER_SAVE].orEmpty() - key }
+    }
+
+    /** The encrypted autofill password history (see AutofillHistoryRepository); null when there is none. */
+    val autofillHistoryBlob: Flow<String?> = data.map { it[AUTOFILL_HISTORY] }
+    suspend fun setAutofillHistoryBlob(blob: String?) {
+        context.dataStore.edit { if (blob == null) it.remove(AUTOFILL_HISTORY) else it[AUTOFILL_HISTORY] = blob }
+    }
+
+    /**
+     * Related-site pairs the user allowed once ("<page site>><login's site>"): their logins are offered directly from
+     * then on. Readable while locked (fill responses depend on it); site names only.
+     */
+    val autofillRelatedAllowed: Flow<Set<String>> = data.map { it[AUTOFILL_RELATED_ALLOWED].orEmpty() }
+    suspend fun addAutofillRelatedAllowed(pair: String) {
+        context.dataStore.edit { it[AUTOFILL_RELATED_ALLOWED] = it[AUTOFILL_RELATED_ALLOWED].orEmpty() + pair }
+    }
+
+    /** After autofill fills a login whose entry has a TOTP setup, its current code goes to the clipboard. On by default. */
+    val autofillCopyTotp: Flow<Boolean> = data.map { it[AUTOFILL_COPY_TOTP] ?: true }
+    suspend fun setAutofillCopyTotp(enabled: Boolean) {
+        context.dataStore.edit { it[AUTOFILL_COPY_TOTP] = enabled }
+    }
+
+    /**
+     * Apps the user allowed to use a site's passkeys ("<package>|<signing pin>|<site>", see CredentialProviderSupport):
+     * asked once per app, signing certificate and site. Package and site names only.
+     */
+    val passkeyAppsAllowed: Flow<Set<String>> = data.map { it[PASSKEY_APPS_ALLOWED].orEmpty() }
+    suspend fun addPasskeyAppAllowed(key: String) {
+        context.dataStore.edit { it[PASSKEY_APPS_ALLOWED] = it[PASSKEY_APPS_ALLOWED].orEmpty() + key }
     }
 
     /** "Check for updates when the app opens". Off unless the user turns it on. */
@@ -267,13 +324,27 @@ class SettingsRepository(
         return prefs.getString(DEK_BIO_WRAPPED_PREF, null)
     }
 
-    fun saveDekBioWrappedSync(wrappedBase64: String?) {
+    /** Stores (or with null, removes) the biometric wrap. Written to disk before returning; false if that failed. */
+    fun saveDekBioWrappedSync(wrappedBase64: String?): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (wrappedBase64 == null) {
-            prefs.edit().remove(DEK_BIO_WRAPPED_PREF).apply()
+        return if (wrappedBase64 == null) {
+            prefs.edit().remove(DEK_BIO_WRAPPED_PREF).commit()
         } else {
-            prefs.edit().putString(DEK_BIO_WRAPPED_PREF, wrappedBase64).apply()
+            prefs.edit().putString(DEK_BIO_WRAPPED_PREF, wrappedBase64).commit()
         }
+    }
+
+    /**
+     * Last step of the KDF upgrade (F13): the new wrap replaces dek_mp_wrapped and the pending copy
+     * goes, in one write, so there is no moment with both or neither. False if it failed; the
+     * pending copy then stays and the next unlock finishes the upgrade.
+     */
+    fun finalizeKdfUpgradeSync(wrappedBase64: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.edit()
+            .putString(DEK_MP_WRAPPED_PREF, wrappedBase64)
+            .remove(PENDING_DEK_MP_WRAPPED_V2_PREF)
+            .commit()
     }
 
     fun getPendingDekMpWrappedSync(): String? {
@@ -330,8 +401,12 @@ class SettingsRepository(
         return prefs.getString(PENDING_DEK_MP_WRAPPED_V2_PREF, null)
     }
 
-    fun savePendingDekMpWrappedV2Sync(wrappedBase64: String) {
+    /**
+     * Written to disk before returning (commit, not apply); false if that failed. The KDF upgrade
+     * commits the new parameters only after this, so a crash in between never strands the vault key.
+     */
+    fun savePendingDekMpWrappedV2Sync(wrappedBase64: String): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(PENDING_DEK_MP_WRAPPED_V2_PREF, wrappedBase64).apply()
+        return prefs.edit().putString(PENDING_DEK_MP_WRAPPED_V2_PREF, wrappedBase64).commit()
     }
 }

@@ -33,6 +33,11 @@ class AppContainer(private val context: Context) {
         com.example.repository.AutofillDiagnosticsRepository()
     }
 
+    /** Passwords autofill generated (and the ones they replaced), encrypted, on this device only. */
+    val autofillHistoryRepository: com.example.repository.AutofillHistoryRepository by lazy {
+        com.example.repository.AutofillHistoryRepository(settingsRepository, cryptoManager)
+    }
+
     val vaultSessionManager: com.example.security.VaultSessionManager by lazy {
         com.example.security.VaultSessionManager.getInstance(settingsRepository, cryptoManager, vaultRepository)
     }

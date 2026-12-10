@@ -38,12 +38,21 @@ A row is written when an entry is permanently deleted, by hand or by the 7-day R
 | `syncId` | `TEXT` | `NOT NULL`, part of the primary key | No | `syncId` of the linked entry |
 | `createdAt` | `INTEGER` | `NOT NULL` | No | When the link was saved (epoch milliseconds) |
 
-A row is written when the user picks an entry for a native app through autofill's "Search VaultPass…" item; autofill then offers that entry to the app directly. Browser packages (`AutofillCredentialMatcher.BROWSER_PACKAGE_NAMES`) and picks on web pages are never linked. The table is local to the device: it is not part of sync records, exports or backups. Links move with their entry when a sync renames its `syncId` (`renameAppLinks`) and are deleted when the entry is permanently deleted, by hand or by the Recycle Bin cleanup (`deleteAppLinksForSyncId`). Rows whose entry no longer exists are ignored. Added in DB Version 4.
+A row is written when the user picks an entry for a native app through autofill's "Search VaultPass…" item; autofill then offers that entry to the app directly. Browser packages (`AutofillCredentialMatcher.BROWSER_PACKAGE_NAMES`) and picks on web pages are never linked. The table is local to the device: it is not part of sync records, exports or backups. Links move with their entry when a sync renames its `syncId` (`renameAppLinks`) and are deleted when the entry is permanently deleted, by hand or by the Recycle Bin cleanup (`deleteAppLinksForSyncId`). Rows whose entry no longer exists are ignored. Entry details lists an entry's linked apps ("Used in apps", `getLinkedPackages`) with a remove button (`deleteAppLink`). Added in DB Version 4.
+
+### autofill_app_certs
+| Column | Type | Constraints | Encrypted | Notes |
+|--------|------|-------------|-----------|-------|
+| `packageName` | `TEXT` | `NOT NULL`, `PRIMARY KEY` | No | Android package of a native app autofill offered or linked a login for |
+| `certSha256` | `TEXT` | `NOT NULL` | No | SHA-256 fingerprints of the app's signing certificates at that time, sorted, comma-separated |
+| `pinnedAt` | `INTEGER` | `NOT NULL` | No | When the pin was stored or last moved (epoch milliseconds) |
+
+Trust on first use (`AppSignatureCheck`): a row is written the first time autofill offers or links a login for the app. Later requests from that package must come from an app signed with the same certificates, or with new ones that prove the old ones (key rotation, which moves the pin); otherwise autofill offers only "Search VaultPass…" with a warning, and a pick there moves the pin. Local to the device: not part of sync records, exports or backups. Added in DB Version 5.
 
 ### Code Location
-- Entity Definitions: `com.example.data.models.VaultEntryEntity`, `com.example.data.models.SyncTombstoneEntity`, `com.example.data.models.AutofillAppLinkEntity`
+- Entity Definitions: `com.example.data.models.VaultEntryEntity`, `com.example.data.models.SyncTombstoneEntity`, `com.example.data.models.AutofillAppLinkEntity`, `com.example.data.models.AutofillAppCertEntity`
 - DAO: `com.example.data.VaultDao`
-- Database Configuration and migrations (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`): `com.example.data.AppDatabase`. `MIGRATION_3_4` only creates `autofill_app_links` and leaves every other table unchanged.
+- Database Configuration and migrations (`MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`, `MIGRATION_4_5`): `com.example.data.AppDatabase`. `MIGRATION_3_4` only creates `autofill_app_links` and `MIGRATION_4_5` only creates `autofill_app_certs`; both leave every other table unchanged.
 - Exported schemas: `app/schemas/com.example.data.AppDatabase/` (`2.json`, `3.json`, `4.json`)
 
 ## Relationships

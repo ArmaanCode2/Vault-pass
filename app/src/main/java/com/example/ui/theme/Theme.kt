@@ -7,8 +7,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -56,14 +58,41 @@ private val LightColorScheme = lightColorScheme(
     onErrorContainer = Color(0xFF410002)
 )
 
+// AMOLED: the dark scheme on true black, so the pixels behind the app stay off on OLED screens. Cards,
+// dialogs and menus sit a step above black so their edges still show.
+private val AmoledColorScheme = DarkColorScheme.copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF222226),
+    surfaceDim = Color.Black,
+    surfaceBright = Color(0xFF2A2A2E),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF101012),
+    surfaceContainer = Color(0xFF141416),
+    surfaceContainerHigh = Color(0xFF18181B),
+    surfaceContainerHighest = Color(0xFF1E1E21)
+)
+
+// Each scheme's background, for the theme previews in the Appearance card.
+internal val LightThemeBackground: Color get() = LightColorScheme.background
+internal val DarkThemeBackground: Color get() = DarkColorScheme.background
+internal val AmoledThemeBackground: Color get() = AmoledColorScheme.background
+
 @Composable
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    /** Dark theme on a pure black background; only used when [darkTheme] is true. */
+    amoled: Boolean = false,
     accentColor: AccentColor = AccentColor.BLUE,
+    fontSize: FontSize = FontSize.DEFAULT,
     content: @Composable () -> Unit
 ) {
-    val baseColorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    
+    val baseColorScheme = when {
+        darkTheme && amoled -> AmoledColorScheme
+        darkTheme -> DarkColorScheme
+        else -> LightColorScheme
+    }
+
     val colorScheme = baseColorScheme.copy(
         primary = if (darkTheme) accentColor.darkPrimary else accentColor.lightPrimary,
         primaryContainer = if (darkTheme) accentColor.darkPrimaryContainer else accentColor.lightPrimaryContainer
@@ -80,13 +109,23 @@ fun MyApplicationTheme(
                 window.statusBarColor = colorScheme.background.toArgb()
                 window.navigationBarColor = colorScheme.background.toArgb()
                 WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+                // The app's theme, not the phone's: otherwise dark icons sit on a dark or AMOLED black bar
+                // (and on Android 15+ the system's nav bar scrim follows these icons).
+                WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
 
+    // The app's text size multiplies the phone's font size. Together they stop at 2x (Android's largest font
+    // size), so text in fixed-height buttons and headers doesn't overflow.
+    val systemFontScale = LocalDensity.current.fontScale
+    val textScale = if (fontSize.scale > 1f) minOf(fontSize.scale, maxOf(1f, 2f / systemFontScale)) else fontSize.scale
+    // Built once per scale, not on every recomposition.
+    val typography = remember(textScale) { Typography.scaled(textScale) }
+
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = typography,
         content = content
     )
 }

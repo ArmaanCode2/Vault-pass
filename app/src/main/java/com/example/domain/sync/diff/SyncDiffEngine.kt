@@ -98,9 +98,21 @@ object SyncDiffEngine {
         addDiff("Tags", localTags, remoteTags)
 
         // Same order as the content fingerprint, so equal fields never show as changed.
+        // The 2FA secret and passkeys are shown as a short fingerprint: a change is visible, the secret isn't.
+        fun fingerprint(value: String) = com.vaultpass.synccore.Hex.encode(
+            java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        ).take(6)
+        fun shown(field: com.example.domain.models.CustomField) = when {
+            com.example.domain.models.EntryTotp.isTotpField(field) -> "2FA setup •••• " + fingerprint(field.value)
+            com.example.domain.models.EntryPasskeys.isPasskeyField(field) -> {
+                val passkey = com.example.domain.models.EntryPasskeys.parse(field.value)
+                "Passkey " + (passkey?.let { "${it.rpId} (${it.label}) " } ?: "") + "•••• " + fingerprint(field.value)
+            }
+            else -> "${field.key}:${field.value}"
+        }
         fun customFields(entry: VaultEntry?) = entry?.customFields
             ?.sortedWith(compareBy({ it.key }, { it.value }))
-            ?.joinToString("; ") { "${it.key}:${it.value}" } ?: ""
+            ?.joinToString("; ") { shown(it) } ?: ""
         addDiff("Custom Fields", customFields(local), customFields(remote))
 
         return diffs

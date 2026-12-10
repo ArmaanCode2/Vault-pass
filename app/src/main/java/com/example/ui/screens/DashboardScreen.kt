@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ fun DashboardScreen(viewModel: VaultViewModel, navController: NavController) {
     val updateController = rememberUpdateController()
 
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     if (entriesState == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -53,9 +55,9 @@ fun DashboardScreen(viewModel: VaultViewModel, navController: NavController) {
                 SearchBarDefaults.InputField(
                     query = searchQuery,
                     onQueryChange = { viewModel.updateSearchQuery(it) },
-                    onSearch = { 
-                        viewModel.updateSearchQuery("")
-                        isSearchActive = false 
+                    onSearch = {
+                        // Search shows the results: keep the query, just hide the keyboard (F29).
+                        keyboardController?.hide()
                     },
                     expanded = true,
                     onExpandedChange = { 
@@ -133,53 +135,26 @@ fun DashboardScreen(viewModel: VaultViewModel, navController: NavController) {
                     }
                 }
 
-                // Welcome & Security Score
+                // Welcome & Security Score, with the password counts in the same card
                 item {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
                         Text(stringResource(R.string.dashboard_welcome_back), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                         
                         Spacer(modifier = Modifier.height(16.dp))
                         
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-                                    CircularProgressIndicator(
-                                        progress = { (securityStats?.securityScore ?: 0) / 100f },
-                                        modifier = Modifier.fillMaxSize(),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                    )
-                                    Text((securityStats?.securityScore ?: 100).toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column {
-                                    Text(stringResource(R.string.dashboard_security_score), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                                    Text(securityStats?.securityStatus ?: stringResource(R.string.dashboard_analyzing), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                        SecurityScoreCard(score = securityStats?.securityScore, status = securityStats?.securityStatus) {
+                            ScoreCountsRow(
+                                total = securityStats?.totalPasswords ?: 0,
+                                weak = securityStats?.weakPasswordCount ?: 0,
+                                reused = securityStats?.reusedPasswordCount ?: 0,
+                                onTotalClick = {
+                                    viewModel.updateSearchQuery("")
+                                    isSearchActive = false
+                                },
+                                onWeakClick = { navController.navigate("weak_passwords") },
+                                onReusedClick = { navController.navigate("reused_passwords") }
+                            )
                         }
-                    }
-                }
-
-                // Stats Row
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        StatCard(modifier = Modifier.weight(1f).clickable { 
-                            viewModel.updateSearchQuery("")
-                            isSearchActive = false
-                        }, count = securityStats?.totalPasswords?.toString() ?: "0", label = stringResource(R.string.dashboard_stat_total), color = MaterialTheme.colorScheme.primary)
-                        StatCard(modifier = Modifier.weight(1f).clickable { navController.navigate("weak_passwords") }, count = securityStats?.weakPasswordCount?.toString() ?: "0", label = stringResource(R.string.dashboard_stat_weak), color = MaterialTheme.colorScheme.error)
-                        StatCard(modifier = Modifier.weight(1f).clickable { navController.navigate("reused_passwords") }, count = securityStats?.reusedPasswordCount?.toString() ?: "0", label = stringResource(R.string.dashboard_stat_reused), color = MaterialTheme.colorScheme.tertiary)
                     }
                 }
 
@@ -319,24 +294,6 @@ fun DashboardScreen(viewModel: VaultViewModel, navController: NavController) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun StatCard(modifier: Modifier = Modifier, count: String, label: String, color: androidx.compose.ui.graphics.Color) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(count, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = color)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
